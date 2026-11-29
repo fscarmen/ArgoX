@@ -457,6 +457,12 @@ bash <(wget -qO- https://raw.githubusercontent.com/fscarmen/argox/main/argox.sh)
 
 * 坚如磐石的数据中心。高枕无忧
 
+### 感谢 ForZTN 对本项目的支持和赞助
+
+<a href="https://sponsorship.forztn.com/github.com/fscarmen/ArgoX" align="left">
+  👉 前往 ForZTN
+</a>
+
 
 ## 免责声明:
 * 本程序仅供学习了解, 非盈利目的，请于下载后 24 小时内删除, 不得用作任何商业用途, 文字、数据及图片均有所属版权, 如转载须注明来源。
