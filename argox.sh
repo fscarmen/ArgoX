@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # 当前脚本版本号
-VERSION='2.2.2 (2026.11.18)'
+VERSION='2.2.2 (2026.11.30)'
 
 # Github 反代加速代理
 GITHUB_PROXY=('https://ghproxy.lvedong.eu.org/' 'https://accel.cloudflare.nyc.mn/')
@@ -3122,9 +3122,6 @@ handle_hy2_realm() {
   export_list
 }
 
-# 处理防火墙规则
-
-# ===================== nginx 进程管理（统一 WORK_DIR 限定检测）=====================
 # 获取本脚本管理的 nginx master PID（限定 $WORK_DIR/nginx.conf）
 nginx_pid() {
   ps -eo pid,args | awk -v d="$WORK_DIR" '$0~(d"/nginx.conf") && /nginx: master process/{print $1;exit}'
@@ -3148,13 +3145,23 @@ nginx_sync() {
 }
 
 # 停止脚本管理的 nginx（优雅退出后强杀兜底）
+# pidfile 优先：read/kill 均为 builtin，正常路径 0 fork，避免进程数吃紧时 ps|awk 撞 EAGAIN。
 nginx_stop() {
-  local _NGINX_PID=$(nginx_pid)
-  if [ -n "$_NGINX_PID" ]; then
-    kill -QUIT "$_NGINX_PID" 2>/dev/null
-    sleep 1
-    kill -9 "$_NGINX_PID" 2>/dev/null || true
+  local _NGINX_PID='' _CMDLINE=''
+  IFS= read -r _NGINX_PID < /var/run/nginx.pid 2>/dev/null
+  if [[ "$_NGINX_PID" =~ ^[0-9]+$ ]]; then
+    # 校验确属本脚本实例（nginx 会改写 argv title），避免误杀同机其他 nginx
+    IFS= read -r -d '' _CMDLINE < "/proc/${_NGINX_PID}/cmdline" 2>/dev/null
+    [[ "$_CMDLINE" == *"${WORK_DIR}/nginx.conf"* ]] || _NGINX_PID=''
+  else
+    _NGINX_PID=''
   fi
+  # pidfile 缺失或不属于本实例时才 fork 扫描兜底
+  [ -n "$_NGINX_PID" ] || _NGINX_PID=$(nginx_pid)
+  [[ "$_NGINX_PID" =~ ^[0-9]+$ ]] || return 0
+  kill -QUIT "$_NGINX_PID" 2>/dev/null
+  sleep 1
+  kill -9 "$_NGINX_PID" 2>/dev/null || true
 }
 
 # ===================== 动态订阅：模板、渲染器与 FastCGI 生命周期 =====================
@@ -3608,10 +3615,28 @@ json_nginx() {
   fi
   SERVER_BLOCK+="$SUB_BLOCK"
 
+  # worker 数量：`auto` 在 LXC 等容器里按宿主核数开出几十个进程，卸载/重启瞬间与 ps/awk
+  # 管道叠加容易撞 fork EAGAIN。这里按容器实际核数封顶；NGINX_WORKERS 可显式覆盖。
+  local nginx_workers='' nginx_cap=4 nginx_pids_max=''
+  if [[ "${NGINX_WORKERS:-}" =~ ^[1-9][0-9]*$ ]]; then
+    nginx_workers=$NGINX_WORKERS
+  else
+    # cgroup v2 → v1 依次探测；`max`/缺失（无限制）时不额外收紧
+    if [ -r /sys/fs/cgroup/pids.max ]; then
+      IFS= read -r nginx_pids_max < /sys/fs/cgroup/pids.max
+    elif [ -r /sys/fs/cgroup/pids/pids.max ]; then
+      IFS= read -r nginx_pids_max < /sys/fs/cgroup/pids/pids.max
+    fi
+    [[ "$nginx_pids_max" =~ ^[0-9]+$ ]] && [ "$nginx_pids_max" -lt 256 ] && nginx_cap=2
+    nginx_workers=$(nproc 2>/dev/null)
+    [[ "$nginx_workers" =~ ^[0-9]+$ ]] || nginx_workers=2
+    [ "$nginx_workers" -gt "$nginx_cap" ] && nginx_workers=$nginx_cap
+    [ "$nginx_workers" -lt 1 ] && nginx_workers=1
+  fi
+
   cat > $WORK_DIR/nginx.conf << EOF
 user  root;
-worker_processes  auto;
-
+worker_processes  ${nginx_workers};
 error_log  /dev/null;
 pid        /var/run/nginx.pid;
 
