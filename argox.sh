@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # 当前脚本版本号
-VERSION='2.2.2 (2026.11.30)'
+VERSION='2.2.2 (2026.12.02)'
 
 # Github 反代加速代理
 GITHUB_PROXY=('https://ghproxy.lvedong.eu.org/' 'https://accel.cloudflare.nyc.mn/')
@@ -28,7 +28,6 @@ START_PORT_DEFAULT='30000'  # WS/XHTTP 内部端口起始值，各协议在此�
 NGINX_PORT_DEFAULT='8080'   # Nginx 默认端口，可交互修改
 CDN_DOMAIN=("openai.com" "staticdelivery.nexusmods.com" "www.shopify.com" "cdn.204910.best" "xin.usfox.qzz.io" "saas.sin.fan" "nrt.xxxxxxxx.nyc.mn" "cf.877771.xyz" "nrtcfdns.zone.id" "cloudflare-ip.mofashi.ltd")
 SUBSCRIBE_TEMPLATE="https://raw.githubusercontent.com/fscarmen/client_template/main"
-DEFAULT_XRAY_VERSION='26.11.9'
 IP_API_NODES=('https://ip.cloudflare.now.cc' 'https://ip.cloudflare.nyc.mn')
 IS_SUB=${IS_SUB:-'no_sub'}  # IS_SUB:  根据菜单选项设置 (is_sub / no_sub)
 IS_ARGO=${IS_ARGO:-'no_argo'}  # IS_ARGO: 根据是否安装 WS/XHTTP 协议自动推导 (is_argo / no_argo)
@@ -204,8 +203,8 @@ E[72]="Please select or enter a new preferred address (domain / IPv4 / [IPv6], o
 C[72]="请选择或输入新的优选地址（域名 / IPv4 / [IPv6]，可选 :端口；回车保持当前值）:"
 E[73]="Please select network interface:"
 C[73]="请选择网络接口:"
-E[74]="Unable to access api.github.com. This may be due to IP restrictions (HTTP/1.1 403 Rate Limit Exceeded). Please try again later"
-C[74]="无法访问 api.github.com，可能是由于 IP 限制导致的（HTTP/1.1 403 Rate Limit Exceeded），请稍后重试"
+E[74]="Unable to get the latest version from GitHub (both releases.atom and api.github.com failed). Please check your network or try again later"
+C[74]="无法从 GitHub 获取最新版本（releases.atom 与 api.github.com 均失败），请检查网络或稍后重试"
 E[75]="Bind network interface  (current: \${_val:-default})"
 C[75]="指定网络出口  (当前: \${_val:-默认})"
 E[76]="Change node configuration (argox -d)"
@@ -506,7 +505,7 @@ asc() {
   fi
 }
 
-# 检查端口占用，ss 命令输出格式较复杂且不稳定，使用全局变量 PORT_SNAPSHOT 来存储快照，避免多次调用 ss 导致性能问题
+# 检查端口占用：ss 输出格式不稳定，用全局 PORT_SNAPSHOT 存快照，避免重复调用 ss
 refresh_port_snapshot() {
   PORT_SNAPSHOT=$(ss -nltup 2>/dev/null)
 }
@@ -519,14 +518,19 @@ is_port_in_use() {
 
 # 校验服务器地址：IPv4 / IPv6 / 域名（域名须含至少一个点，NAT 场景可用 DDNS 域名）
 is_valid_server_addr() {
-  local _ADDR="$1"
-  [[ "$_ADDR" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] && return 0
+  local _ADDR="$1" _OCT _N
+  if [[ "$_ADDR" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+    IFS='.' read -r -a _OCT <<< "$_ADDR"
+    for _N in "${_OCT[@]}"; do [ "$_N" -le 255 ] 2>/dev/null || return 1; done
+    return 0
+  fi
   [[ "$_ADDR" =~ ^[0-9a-fA-F:]+$ && "$_ADDR" =~ : ]] && return 0
-  [[ "$_ADDR" =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$ ]] && return 0
+  # 域名标签允许中间下划线（如 test_ipv4.example.com 这类 DDNS/测试域名），首尾仍限定字母数字
+  [[ "$_ADDR" =~ ^[a-zA-Z0-9]([a-zA-Z0-9_-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9_-]{0,61}[a-zA-Z0-9])?)+$ ]] && return 0
   return 1
 }
 
-# 统一解析 SUBSCRIBE 三值，规则: dynamic→is_sub+动态意图；true/y/yes/1→is_sub；false/n/no/0→no_sub；留空→调用方自定默认（本函数不动 IS_SUB）
+# 统一解析 SUBSCRIBE 三值：dynamic→is_sub+动态意图；true/y/1→is_sub；false/n/0→no_sub；留空由调用方定默认
 parse_subscribe_value() {
   local _val="${1:-}"
   [ -z "$_val" ] && return 0
@@ -550,11 +554,8 @@ find_free_port() {
   done
 }
 
-# 检测是否启用 Github CDN
-# 优化策略：
-#   1. 持久化缓存：选中的 GH_PROXY 写入 $CUSTOM_FILE（cdn_proxy=...），后续直接复用，跳过全部探测
-#   2. 直连只测 releases 域：raw.githubusercontent.com 全球可达率极高，releases 域才是真正的黑洞点
-#   3. 代理探测用 wait -n 等首个成功者，不轮询
+# 检测是否启用 Github CDN：选中的 GH_PROXY 缓存进 $CUSTOM_FILE（cdn_proxy=）直接复用；
+# 直连只测 releases 域（raw 域全球可达），代理探测用 wait -n 等首个成功者。
 check_cdn() {
   local PROXY CODE CMD _cached_proxy
 
@@ -620,7 +621,7 @@ check_cdn() {
   rm -f "${TEMP_DIR}/cdn_proxy"
 }
 
-# 检测是否解锁 chatGPT，以决定是否使用 warp 链式代理或者是 direct out，此处判断改编自 https://github.com/lmc999/RegionRestrictionCheck
+# 检测是否解锁 chatGPT，决定用 warp 链式代理还是 direct out（判断改编自 lmc999/RegionRestrictionCheck）
 check_chatgpt() {
   local CHECK_STACK=$1
   local UA_BROWSER="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
@@ -679,15 +680,7 @@ write_custom() {
   fi
 }
 
-# ============================================================
-# _should_use_supervise_daemon() - 判断 Alpine OpenRC 是否启用 supervise-daemon
-#
-# 根据环境兼容性选择服务管理方式：
-#   - 容器环境且支持 supervise-daemon 时启用，以获得自动 respawn 和更可靠的进程管理。
-#   - 其他环境保持 command_background 模式，确保旧版本兼容和稳定运行。
-#
-# 返回值: echo "yes" / "no"
-# ============================================================
+# 判断 Alpine OpenRC 是否用 supervise-daemon（容器且支持时启用，输出 yes/no）
 _should_use_supervise_daemon() {
   # ---- 前置条件硬校验：任何一条不满足直接 no，比「强制全用」安全得多 ----
   # 1) 必须是 Alpine
@@ -764,11 +757,8 @@ _should_use_supervise_daemon() {
   echo no
 }
 
-# ============================================================
-# write_argo_daemon() - 统一写入 Argo / cloudflared 守护进程文件
-#   依赖调用方作用域的变量: $SYSTEM $WORK_DIR $ARGO_RUNS $ARGO_DAEMON_FILE
-#   自动处理 Alpine OpenRC vs 其他 systemd，OpenRC 模板仅此一份
-# ============================================================
+# 写入 Argo / cloudflared 守护进程文件（Alpine OpenRC 与 systemd 各一份模板）
+# 依赖调用方作用域变量: $SYSTEM $WORK_DIR $ARGO_RUNS $ARGO_DAEMON_FILE
 write_argo_daemon() {
   if [ "$SYSTEM" = 'Alpine' ]; then
     local COMMAND=${ARGO_RUNS%% --*}
@@ -848,11 +838,8 @@ WantedBy=multi-user.target"
   fi
 }
 
-# ============================================================
-# write_xray_daemon() - 统一写入 Xray 守护进程文件
-#   依赖调用方作用域的变量: $SYSTEM $WORK_DIR $INSTALL_NGINX $XRAY_DAEMON_FILE
-#   OpenRC 模板仅此一份，通过 start_pre 处理 nginx；systemd 按 $INSTALL_NGINX 写 ExecStartPre
-# ============================================================
+# 写入 Xray 守护进程文件（OpenRC 用 start_pre 拉起 nginx，systemd 按 $INSTALL_NGINX 写 ExecStartPre）
+# 依赖调用方作用域变量: $SYSTEM $WORK_DIR $INSTALL_NGINX $XRAY_DAEMON_FILE
 write_xray_daemon() {
   if [ "$SYSTEM" = 'Alpine' ]; then
     local _USE_SD="no"
@@ -948,14 +935,8 @@ WantedBy=multi-user.target"
   fi
 }
 
-# ============================================================
-# api_hot_reload() - 统一的 Xray API 热更新入口
-# 用法:
-#   api_hot_reload inbounds [tag...]       # 增量更新入站（可指定强制更新的 tag）
-#   api_hot_reload outbound <tag> [force]  # 热更新单个出站；force 时无条件 rmo + ado（适用于密钥类字段变更）
-#   api_hot_reload custom_routes           # 全量替换路由规则（来自 outbound.json）
-#   api_hot_reload routing_rules [file]    # 全量替换路由规则（备选）
-# ============================================================
+# 统一的 Xray API 热更新入口
+# 用法: inbounds [tag...] 增量更新入站 | outbound <tag> [force] 热更单个出站 | custom_routes / routing_rules 全量替换路由
 api_hot_reload() {
   local action="$1" _tag="$2"
   local _ib="$WORK_DIR/inbound.json" _ob="$WORK_DIR/outbound.json"
@@ -979,10 +960,7 @@ api_hot_reload() {
       fi
     done
     $WORK_DIR/xray api lsi --server="$_api_addr" --isOnlyTags=true &>/dev/null || {
-      # 失败时 3 行分类兜底，避免一律 restart 掩盖根本原因
-      # 1) 配置语法错误：先 xray -test 打出具体错，不盲目重启
-      # 2) 端口占用：逐个找 inbound 监听端口冲突的旧进程，清掉再启动
-      # 3) 其它（进程未起、权限、cgroup 等）→ 走标准 restart
+      # 失败时分类兜底：配置错误 → xray -test 报具体错；端口占用 → 清冲突进程；其余 → 标准 restart
       warning "\n $(text 151) "
 
       local _cfg_ok=true
@@ -1162,7 +1140,7 @@ api_hot_reload() {
     # 1. 检查配置文件中有没有这个 tag
     [ -s "$_ob" ] && grep -v '^//' "$_ob" | $WORK_DIR/jq -e ".outbounds[] | select(.tag == \"$_tag\")" &>/dev/null && _in_config=1
 
-    # 第 3 个参数为 force 时强制更新（如更换 WARP 账户，masqueSettings.warp 的 privateKey/address 变更无法通过 interface 比对发现）
+    # 第 3 个参数 force 时无条件更新（更换 WARP 账户时 privateKey/address 变更无法靠 interface 比对发现）
     [ "${3:-}" = 'force' ] && [ "$_in_config" = 1 ] && _need_update=1
 
     # 2. 检查运行中有没有这个 tag
@@ -1287,17 +1265,33 @@ check_arch() {
   esac
 }
 
-# 获取 xray 最新版本（含预发布版），三级依次降级
-get_xray_version() {
-  local RESULT_VERSION
-  # 取最新版本：releases.atom → 失败则 GitHub API → 仍失败则 DEFAULT_XRAY_VERSION
-  # atom 约 14 KB 且不占 api 配额；api 级返回 30 条 release 正文约 4 MB，仅作兜底。feed 自带那条 alternate 不含 /tag/v，不会误匹配
-  RESULT_VERSION=$(wget --no-check-certificate --tries=2 --timeout=3 -qO- "${GH_PROXY}https://github.com/XTLS/Xray-core/releases.atom" 2>&1 | sed -n '/alternate/ s#.*/tag/v\([^"]\+\)".*#\1#gp' | sort -Vr | sed -n '1p')
+# 获取应用最新版本号：$1 为应用名（xray / cloudflared），输出去掉 v 前缀的版本号。
+# 按「atom 优先、API 兜底」依次拼接两个源；全部拿不到时输出空串，由调用方报错退出。
+get_latest_version() {
+  local APP="$1"
+  local REPO='' RESULT_VERSION=''
 
-  if grep -q '^$' <<< "$RESULT_VERSION"; then
-    RESULT_VERSION=$(wget --no-check-certificate --tries=2 --timeout=3 -qO- "${GH_PROXY}https://api.github.com/repos/XTLS/Xray-core/releases" 2>&1 | awk -F '["v]' '/"tag_name"/ {print $5}' | sort -Vr | sed -n '1p')
-    grep -q '^$' <<< "$RESULT_VERSION" && RESULT_VERSION="$DEFAULT_XRAY_VERSION"
-  fi
+  case "$APP" in
+    xray )
+      REPO='XTLS/Xray-core'
+      ;;
+    cloudflared )
+      REPO='cloudflare/cloudflared'
+      ;;
+    * )
+      return 1
+      ;;
+  esac
+
+  # 源 1：releases.atom（含预发布版）。白名单只保留「数字开头、仅含 字母数字.+_-」的串，
+  # 剔除 release notes 正文里嵌 URL 产生的残渣（否则 sort -Vr 会把它排到版本号前面）。
+  RESULT_VERSION=$(wget --no-check-certificate --tries=2 --timeout=3 -qO- "${GH_PROXY}https://github.com/${REPO}/releases.atom" 2>&1 | awk -F 'releases/tag/' '
+    { for (i = 2; i <= NF; i++) { split($i, p, "\""); v = p[1]; sub(/^[vV]/, "", v); if (v ~ /^[0-9]/ && v !~ /[^0-9A-Za-z.+_-]/) print v } }' | sort -Vr | sed -n '1p')
+
+  # 源 2：GitHub API 兜底。以 "tag_name": " 为分隔符切分，同样兼容无 v 前缀的日期版本
+  [ -z "$RESULT_VERSION" ] && RESULT_VERSION=$(wget --no-check-certificate --tries=2 --timeout=3 -qO- "${GH_PROXY}https://api.github.com/repos/${REPO}/releases" 2>&1 | awk -F '"tag_name": *"' '
+    { for (i = 2; i <= NF; i++) { split($i, p, "\""); v = p[1]; sub(/^[vV]/, "", v); if (v ~ /^[0-9]/ && v !~ /[^0-9A-Za-z.+_-]/) print v } }' | sort -Vr | sed -n '1p')
+
   echo "$RESULT_VERSION"
 }
 
@@ -1343,11 +1337,15 @@ check_install() {
   # 后台下载 cloudflared 到 TEMP_DIR（只要 WORK_DIR 还没有就行），
   # 后续如果 IS_ARGO=is_argo 再复制到工作目录，减少交互等待时间
   [ ! -s $WORK_DIR/cloudflared ] && { wget --no-check-certificate -qO $TEMP_DIR/cloudflared ${GH_PROXY}https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$ARGO_ARCH >/dev/null 2>&1 && chmod +x $TEMP_DIR/cloudflared >/dev/null 2>&1; }&
-  [[ ${STATUS[1]} = "$(text 26)" ]] && [ ! -s $WORK_DIR/xray ] && {
-    local XRAY_LATEST=$(get_xray_version)
-    wget --no-check-certificate -qO $TEMP_DIR/Xray.zip ${GH_PROXY}https://github.com/XTLS/Xray-core/releases/download/v${XRAY_LATEST}/Xray-linux-${XRAY_ARCH}.zip >/dev/null 2>&1
-    unzip -qo $TEMP_DIR/Xray.zip xray *.dat -d $TEMP_DIR >/dev/null 2>&1
-  }&
+  local XRAY_LATEST=''
+  if [[ ${STATUS[1]} = "$(text 26)" ]] && [ ! -s $WORK_DIR/xray ]; then
+    XRAY_LATEST=$(get_latest_version xray)
+    [ -n "$XRAY_LATEST" ] || error "\n $(text 74) \n"
+    {
+      wget --no-check-certificate -qO $TEMP_DIR/Xray.zip ${GH_PROXY}https://github.com/XTLS/Xray-core/releases/download/v${XRAY_LATEST}/Xray-linux-${XRAY_ARCH}.zip >/dev/null 2>&1
+      unzip -qo $TEMP_DIR/Xray.zip xray *.dat -d $TEMP_DIR >/dev/null 2>&1
+    }&
+  fi
   [ ! -s $WORK_DIR/jq ] && { wget --no-check-certificate --continue -qO $TEMP_DIR/jq ${GH_PROXY}https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-$JQ_ARCH >/dev/null 2>&1 && chmod +x $TEMP_DIR/jq >/dev/null 2>&1; }&
   [ ! -s $WORK_DIR/qrencode ] && { wget --no-check-certificate --continue -qO $TEMP_DIR/qrencode ${GH_PROXY}https://github.com/fscarmen/client_template/raw/main/qrencode-go/qrencode-go-linux-$QRENCODE_ARCH >/dev/null 2>&1 && chmod +x $TEMP_DIR/qrencode >/dev/null 2>&1; }&
 
@@ -1396,6 +1394,33 @@ cmd_systemctl() {
       systemctl is-active $APP
     fi
   fi
+}
+
+# 只查询服务是否 running，不触发 daemon-reload 或服务启停。
+service_is_active() {
+  case "$SYSTEM" in
+    Alpine) rc-service "$1" status >/dev/null 2>&1 ;;
+    *) systemctl is-active --quiet "$1" >/dev/null 2>&1 ;;
+  esac
+}
+
+# 等待服务真正 running：需连续 $3 秒（默认 3）都是 running 才算成功，最多等 $2 秒（默认 10）。
+# Type=simple + Restart=on-failure 的服务秒退会落进 activating (auto-restart)，单次采样会谎报成功。
+wait_service_active() {
+  local APP="$1" _timeout="${2:-10}" _stable_need="${3:-3}"
+  local _elapsed=0 _stable=0
+  while [ "$_stable" -lt "$_stable_need" ]; do
+    if service_is_active "$APP"; then
+      (( _stable++ )) || true
+    else
+      _stable=0
+    fi
+    [ "$_stable" -ge "$_stable_need" ] && break
+    [ "$_elapsed" -ge "$_timeout" ] && return 1
+    sleep 1
+    (( _elapsed++ )) || true
+  done
+  return 0
 }
 
 check_system_info() {
@@ -2172,9 +2197,8 @@ input_nginx_port() {
   done
 }
 
-# IPv6 地址按使用场景加方括号：仅 URI host（vless://...@[IPv6]:port）需要；
-# Clash(mihomo) 的 server 字段必须纯地址——YAML 会把 [x] 解析成数组，且 mihomo 的
-# net.JoinHostPort 会对含 : 的 host 再包一层 []（[[a:a::a]]:443）导致拨号失败。
+# IPv6 只在 URI host（vless://...@[IPv6]:port）加方括号；Clash(mihomo) 的 server 必须纯地址，
+# YAML 会把 [x] 解析成数组，mihomo 的 net.JoinHostPort 还会对含 : 的 host 再包一层 []。
 format_uri_host() {
   local HOST_VALUE=$1
   if [[ "$HOST_VALUE" == *:* && ! "$HOST_VALUE" =~ ^\[.*\]$ ]]; then
@@ -2253,47 +2277,51 @@ fetch_nodes_value() {
   [ -z "$JSON" ] && [ ! -s "$CUSTOM_FILE" ] && return 1
   [ -z "$JSON" ] && return 0
 
-  # 端口/凭据一律按 tag 精确匹配回读，不能用 inbounds[0]：多协议按输入顺序分配端口后，
-  # inbounds[0] 可能是任何协议（如 xhttp-h1.1-cdn），旧写法会把它的端口当成 reality-vision 的。
-  REALITY_PORT=$(echo "$JSON" | $WORK_DIR/jq -r '[.inbounds[] | select(.tag | split(" ")[-1] == "reality-vision") | .port] | .[0] // empty' 2>/dev/null)
-  TLS_SERVER=$(echo "$JSON" | $WORK_DIR/jq -r '.inbounds[] | select(.streamSettings.security=="reality") | .streamSettings.realitySettings.serverNames[0]' 2>/dev/null | head -1)
-  # UUID 所有协议共用：取第一个含 settings.clients 的 inbound（ss2022-direct 无 clients，需跳过）
-  UUID=$(echo "$JSON" | $WORK_DIR/jq -r '[.inbounds[] | .settings.clients[0].id // .settings.clients[0].password // .settings.clients[0].auth // empty] | map(select(length > 0)) | .[0] // empty' 2>/dev/null)
-  WS_PATH=$(echo "$JSON" | $WORK_DIR/jq -r '.inbounds[] | select(.streamSettings.network=="ws") | .streamSettings.wsSettings.path' 2>/dev/null | head -1 | sed 's|/||; s|-vl$||; s|-vm$||; s|-tr$||; s|-sh$||; s|-xh$||')
-  NODE_NAME=$(echo "$JSON" | $WORK_DIR/jq -r '.inbounds[0].tag // empty' | sed 's/ [^ ]*$//')
-  SS_WS_METHOD=$(echo "$JSON" | $WORK_DIR/jq -r '.inbounds[] | select(.tag | split(" ")[-1] == "ss-ws") | .settings.clients[0].method // empty' 2>/dev/null | head -1)
-  SS2022_PASSWORD=$(echo "$JSON" | $WORK_DIR/jq -r '.inbounds[] | select(.tag | split(" ")[-1] == "ss2022-direct") | .settings.password // empty' 2>/dev/null | head -1)
-  [ -z "$SS2022_PASSWORD" ] && SS2022_PASSWORD=$(echo "$JSON" | $WORK_DIR/jq -r '.inbounds[] | select(.tag | split(" ")[-1] == "ss2022-direct") | .settings.clients[0].password // empty' 2>/dev/null | head -1)
-  SS_DIRECT_METHOD=$(echo "$JSON" | $WORK_DIR/jq -r --arg tag "${NODE_TAG[11]}" '.inbounds[] | select(.tag | endswith($tag)) | .settings.method | select(. != null)')
-  GRPC_PORT=$(echo "$JSON" | $WORK_DIR/jq -r '[.inbounds[] | select(.streamSettings.network=="grpc") | .port] | .[0] // empty' 2>/dev/null)
-  HY2_PORT=$(echo "$JSON" | $WORK_DIR/jq -r '[.inbounds[] | select(.tag | split(" ")[-1] == "hysteria2") | .port] | .[0] // empty' 2>/dev/null)
+  # 端口/凭据按 tag 精确匹配回读，不能用 inbounds[0]（多协议下它可能是任何协议）。
+  # 21 个字段压成一次 jq 调用；字段用 \x1f 拼接，\t 属 IFS 空白字符会把相邻空字段折叠掉。
+  local _HY2_FM_FLAG _HY2_FM_URL
+  IFS=$'\x1f' read -r REALITY_PORT TLS_SERVER UUID WS_PATH NODE_NAME SS_WS_METHOD SS2022_PASSWORD SS_DIRECT_METHOD GRPC_PORT HY2_PORT VLESS_WS_PORT VMESS_WS_PORT TROJAN_WS_PORT SS_WS_PORT VLESS_XHTTP_PORT XHTTP_H2_PORT XHTTP_PORT TROJAN_PORT SS2022_PORT _HY2_FM_FLAG _HY2_FM_URL < <(
+    printf '%s' "$JSON" | $WORK_DIR/jq -r --arg st "${NODE_TAG[11]}" '
+      def port_of($t): ([.inbounds[] | select(.tag | split(" ")[-1] == $t) | .port] | .[0] // "");
+      [ port_of("reality-vision"),
+        # TLS 域名三级回退：reality → hysteria → trojan-direct（与旧实现的 [ -z ] 链等价）
+        ( [ ([.inbounds[] | select(.streamSettings.security=="reality") | .streamSettings.realitySettings.serverNames[0]] | .[0]),
+            ([.inbounds[] | select(.streamSettings.network=="hysteria") | .streamSettings.tlsSettings.serverNames[0]] | .[0]),
+            ([.inbounds[] | select(.tag | split(" ")[-1] == "trojan-direct") | .streamSettings.tlsSettings.serverName // .streamSettings.tlsSettings.serverNames[0]] | .[0]) ]
+          | map(select(. != null and . != "")) | .[0] // "" ),
+        # UUID 所有协议共用：取第一个含 settings.clients 的 inbound（ss2022-direct 无 clients，需跳过）
+        ([.inbounds[] | .settings.clients[0].id // .settings.clients[0].password // .settings.clients[0].auth // empty] | map(select(length > 0)) | .[0] // ""),
+        ([.inbounds[] | select(.streamSettings.network=="ws") | .streamSettings.wsSettings.path] | .[0] // ""),
+        (.inbounds[0].tag // ""),
+        ([.inbounds[] | select(.tag | split(" ")[-1] == "ss-ws") | .settings.clients[0].method] | .[0] // ""),
+        ([.inbounds[] | select(.tag | split(" ")[-1] == "ss2022-direct") | (.settings.password // .settings.clients[0].password)] | .[0] // ""),
+        ([.inbounds[] | select(.tag | endswith($st)) | .settings.method] | .[0] // ""),
+        ([.inbounds[] | select(.streamSettings.network=="grpc") | .port] | .[0] // ""),
+        port_of("hysteria2"), port_of("vless-ws"), port_of("vmess-ws"),
+        port_of("trojan-ws"), port_of("ss-ws"), port_of("xhttp-h1.1-cdn"),
+        port_of("xhttp-h2-reality"), port_of("xhttp-h3-direct"),
+        port_of("trojan-direct"), port_of("ss2022-direct"),
+        # Hysteria2 Realm：finalmask 存在即算开启；url 取出来给后面的订阅用
+        ([.inbounds[] | select(.tag | endswith("hysteria2")) | .streamSettings.finalmask | if . == null then "" else "1" end] | .[0] // ""),
+        ([.inbounds[] | select(.tag | endswith("hysteria2")) | (.streamSettings.finalmask | if type == "string" then (fromjson? // {}) else . end) | .udp[0].settings.url] | map(select(. != null)) | .[0] // "")
+      ] | map(tostring) | join("\u001f")' 2>/dev/null
+  )
+
+  # path 形如 /argox-vl、/argox-vm…… 统一去掉前导 / 与协议后缀，得到订阅里的 path 前缀
+  WS_PATH=$(printf '%s' "$WS_PATH" | sed 's|/||; s|-vl$||; s|-vm$||; s|-tr$||; s|-sh$||; s|-xh$||')
+  NODE_NAME=$(printf '%s' "$NODE_NAME" | sed 's/ [^ ]*$//')
+
   # 检测 Hysteria2 Realm 状态
-  if [ -n "$HY2_PORT" ]; then
-    local _hy2_fm
-    _hy2_fm=$(echo "$JSON" | $WORK_DIR/jq -r '.inbounds[] | select(.tag | endswith("hysteria2")) | .streamSettings.finalmask // empty' 2>/dev/null)
-    if [ -n "$_hy2_fm" ]; then
-      IS_HY2_REALM=is_hy2_realm
-      HY2_REALM_ID=$(echo "$_hy2_fm" | $WORK_DIR/jq -r '.udp[0].settings.url' 2>/dev/null | sed 's|realm://public@realm.hy2.io:443/||')
-      [ -z "$HY2_REALM_ID" ] && HY2_REALM_ID="$UUID"
-    else
-      unset IS_HY2_REALM HY2_REALM_ID
-    fi
+  if [ -n "$HY2_PORT" ] && [ -n "$_HY2_FM_FLAG" ]; then
+    IS_HY2_REALM=is_hy2_realm
+    HY2_REALM_ID=$(printf '%s' "$_HY2_FM_URL" | sed 's|realm://public@realm.hy2.io:443/||')
+    [ -z "$HY2_REALM_ID" ] && HY2_REALM_ID="$UUID"
   else
     unset IS_HY2_REALM HY2_REALM_ID
   fi
-  VLESS_WS_PORT=$(echo "$JSON" | $WORK_DIR/jq -r '[.inbounds[] | select(.tag | split(" ")[-1] == "vless-ws") | .port] | .[0] // empty' 2>/dev/null)
-  VMESS_WS_PORT=$(echo "$JSON" | $WORK_DIR/jq -r '[.inbounds[] | select(.tag | split(" ")[-1] == "vmess-ws") | .port] | .[0] // empty' 2>/dev/null)
-  TROJAN_WS_PORT=$(echo "$JSON" | $WORK_DIR/jq -r '[.inbounds[] | select(.tag | split(" ")[-1] == "trojan-ws") | .port] | .[0] // empty' 2>/dev/null)
-  SS_WS_PORT=$(echo "$JSON" | $WORK_DIR/jq -r '[.inbounds[] | select(.tag | split(" ")[-1] == "ss-ws") | .port] | .[0] // empty' 2>/dev/null)
-  VLESS_XHTTP_PORT=$(echo "$JSON" | $WORK_DIR/jq -r '[.inbounds[] | select(.tag | split(" ")[-1] == "xhttp-h1.1-cdn") | .port] | .[0] // empty' 2>/dev/null)
-  XHTTP_H2_PORT=$(echo "$JSON" | $WORK_DIR/jq -r '[.inbounds[] | select(.tag | split(" ")[-1] == "xhttp-h2-reality") | .port] | .[0] // empty' 2>/dev/null)
-  XHTTP_PORT=$(echo "$JSON" | $WORK_DIR/jq -r '[.inbounds[] | select(.tag | split(" ")[-1] == "xhttp-h3-direct") | .port] | .[0] // empty' 2>/dev/null)
-  [ -z "$TLS_SERVER" ] && TLS_SERVER=$(echo "$JSON" | $WORK_DIR/jq -r '[.inbounds[] | select(.streamSettings.network=="hysteria") | .streamSettings.tlsSettings.serverNames[0]] | .[0] // empty' 2>/dev/null)
-  [ -z "$TLS_SERVER" ] && TLS_SERVER=$(echo "$JSON" | $WORK_DIR/jq -r '[.inbounds[] | select(.tag | split(" ")[-1] == "trojan-direct") | .streamSettings.tlsSettings.serverName // .streamSettings.tlsSettings.serverNames[0]] | .[0] // empty' 2>/dev/null)
+
   [ -z "$TLS_SERVER" ] && [ -s "$WORK_DIR/cert/cert.pem" ] && TLS_SERVER=$(openssl x509 -noout -ext subjectAltName -in "$WORK_DIR/cert/cert.pem" 2>/dev/null | awk -F 'DNS:' '/DNS:/{gsub(/,.*/,"",$2);print $2; exit}')
   [ -z "$SS2022_PASSWORD" ] && SS2022_PASSWORD="$(openssl rand -base64 16)"
-  TROJAN_PORT=$(echo "$JSON" | $WORK_DIR/jq -r '[.inbounds[] | select(.tag | split(" ")[-1] == "trojan-direct") | .port] | .[0] // empty' 2>/dev/null)
-  SS2022_PORT=$(echo "$JSON" | $WORK_DIR/jq -r '[.inbounds[] | select(.tag | split(" ")[-1] == "ss2022-direct") | .port] | .[0] // empty' 2>/dev/null)
 
   [ -z "$WS_PATH" ] && WS_PATH="$WS_PATH_DEFAULT"
   [ -z "$NODE_NAME" ] && NODE_NAME="ArgoX"
@@ -2339,9 +2367,7 @@ fetch_nodes_value() {
   return 0
 }
 
-# 获取 Argo 隧道域名，通过传参选择获取方式：
-#   quick  - 临时隧道，查询 cloudflared metrics /quicktunnel 端点
-#   config - Json/Token 隧道，查询 /config 端点，同时解析出 NGINX_PORT
+# 获取 Argo 隧道域名：quick = 临时隧道查 /quicktunnel；config = 固定隧道查 /config（同时解析 NGINX_PORT）
 fetch_tunnel_domain() {
   local _MODE="${1:-quick}"
   local _CF_PID _METRICS_ADDR
@@ -2568,9 +2594,7 @@ init_firewall_state_dir() {
   [ ! -d "$FIREWALL_STATE_DIR" ] && mkdir -p "$FIREWALL_STATE_DIR"
 }
 
-# 读取上一次由脚本管理的普通端口规则
-# 写入本次由脚本管理的普通端口规则
-# 端口数组去重追加
+# 端口数组去重追加（$1 = 数组变量名，$2 = 端口）
 append_unique_port() {
   local ARRAY_NAME=$1 PORT=$2
   local -n ARRAY_REF="$ARRAY_NAME"
@@ -2594,9 +2618,7 @@ rule_spec_has_condition() {
   [ -n "$REST" ]
 }
 # 定位 INPUT 链第一条终止规则（REJECT / DROP）。$1 = iptables | ip6tables
-# 通过全局变量回传，不能用 stdout + 命令替换，否则赋值落在子 shell 中丢失，
-# 行号取空后调用方会静默退回链尾追加，修复失效且无任何报错
-# 全局输出:TERMINAL_LINE / TERMINAL_RULE_SPEC / TERMINAL_HAS_CONDITION；返回 0 = 找到
+# 结果走全局变量回传（stdout 会被命令替换吞进子 shell）；输出 TERMINAL_LINE / TERMINAL_RULE_SPEC / TERMINAL_HAS_CONDITION
 iptables_input_terminal_line() {
   local CMD=$1 OUT
   TERMINAL_LINE=''; TERMINAL_RULE_SPEC=''; TERMINAL_HAS_CONDITION=no
@@ -2665,8 +2687,8 @@ install_iptables_restore_hooks() {
     cat > "$HOOK_FILE" << 'EOF'
 #!/bin/sh
 # ArgoX iptables 规则恢复钩子（由 argox 脚本自动写入，勿手动删除）
-[ -f /etc/iptables/rules.v4 ] && iptables-restore  < /etc/iptables/rules.v4  2>/dev/null || true
-[ -f /etc/iptables/rules.v6 ] && ip6tables-restore < /etc/iptables/rules.v6  2>/dev/null || true
+[ -f /etc/iptables/rules.v4 ] && iptables-restore  2>/dev/null < /etc/iptables/rules.v4 || true
+[ -f /etc/iptables/rules.v6 ] && ip6tables-restore 2>/dev/null < /etc/iptables/rules.v6 || true
 exit 0
 EOF
     chmod +x "$HOOK_FILE" 2>/dev/null || true
@@ -2684,8 +2706,8 @@ EOF
     cat > "$RC_LOCAL" << 'EOF'
 #!/bin/sh -e
 # ArgoX iptables restore (auto-generated, do not remove)
-[ -f /etc/iptables/rules.v4 ] && iptables-restore  < /etc/iptables/rules.v4  2>/dev/null || true
-[ -f /etc/iptables/rules.v6 ] && ip6tables-restore < /etc/iptables/rules.v6  2>/dev/null || true
+[ -f /etc/iptables/rules.v4 ] && iptables-restore  2>/dev/null < /etc/iptables/rules.v4 || true
+[ -f /etc/iptables/rules.v6 ] && ip6tables-restore 2>/dev/null < /etc/iptables/rules.v6 || true
 exit 0
 EOF
     chmod +x "$RC_LOCAL" 2>/dev/null || true
@@ -2847,7 +2869,7 @@ purge_managed_firewall_rules() {
 }
 
 # 按需安装端口跳跃所需的防火墙依赖
-# 策略：UFW → 不安装 iptables / netfilter-persistent；Alpine → iptables；CentOS 或已装 firewalld → firewalld；其他 → iptables + netfilter-persistent
+# 防火墙后端策略：UFW→不装 iptables；Alpine→iptables；CentOS/已装 firewalld→firewalld；其余→iptables+netfilter-persistent
 install_firewall_deps() {
   local FW_BACKEND FW_CHECK=() FW_INSTALL=() FW_TO_INSTALL=()
   FW_BACKEND=$(check_firewall_backend)
@@ -2882,9 +2904,7 @@ install_firewall_deps() {
     [ "$(firewall-cmd --zone=public --get-target 2>/dev/null)" != 'ACCEPT' ] && firewall-cmd --zone=public --set-target=ACCEPT --permanent >/dev/null 2>&1
     firewall-cmd --reload >/dev/null 2>&1
   elif [ "$FW_BACKEND" != 'ufw' ] && [ "$FW_BACKEND" != 'alpine-iptables' ]; then
-    # 普通 iptables 后端：
-    # 1) 确保 netfilter-persistent 开机自启（主路径）
-    # 2) 安装 if-pre-up.d / rc.local 恢复钩子（OpenVZ fallback）
+  # 普通 iptables 后端：确保 netfilter-persistent 开机自启，并装 if-pre-up.d / rc.local 恢复钩子（OpenVZ fallback）
     if command -v netfilter-persistent >/dev/null 2>&1; then
       systemctl enable netfilter-persistent >/dev/null 2>&1 || true
     fi
@@ -3026,9 +3046,7 @@ detect_hy2_realm_status() {
   [ -n "$_has_finalmask" ] && return 0 || return 1
 }
 
-# 构造 finalmask JSON 块（不带逗号前缀，用于 cat << JSONEOF 嵌入）
-# 参数 $1: realm_id（UUID）
-# 输出到 stdout
+# 构造 finalmask JSON 块（不带逗号前缀，用于 cat << JSONEOF 嵌入）；$1 = realm_id（UUID），输出到 stdout
 build_finalmask_block() {
   local _realm_id="$1"
   cat << JSONEOF
@@ -3055,9 +3073,7 @@ build_finalmask_block() {
 JSONEOF
 }
 
-# 构造 finalmask JSON 字符串（紧凑格式，用于 change_protocols 的 jq --argjson 注入）
-# 参数 $1: realm_id（UUID）
-# 输出 finalmask 对象的 JSON 字符串
+# 构造 finalmask JSON 字符串（紧凑格式，用于 change_protocols 的 jq --argjson 注入）；$1 = realm_id（UUID）
 build_finalmask_json_str() {
   local _realm_id="$1"
   printf '{"udp":[{"type":"realm","settings":{"url":"realm://public@realm.hy2.io:443/%s","stunServers":["stun.nextcloud.com:3478","stun.sip.us:3478","turn.cloudflare.com:3478","global.stun.twilio.com:3478"]}}],"quicParams":{"congestion":"bbr"}}' "$_realm_id"
@@ -3101,9 +3117,7 @@ set_hy2_realm_config() {
   fi
 }
 
-# 处理 Hysteria2 Realm 开关（统一入口，被菜单和安装流程调用）
-# 参数 $1: enable 或 disable
-# 无参数时根据 IS_HY2_REALM 自动执行
+# 处理 Hysteria2 Realm 开关（菜单与安装流程统一入口）；$1 = enable | disable，无参时按 IS_HY2_REALM 自动判断
 handle_hy2_realm() {
   local _action="${1:-}" _hy2_tag
   [ -z "$_action" ] && _action="$([ "$IS_HY2_REALM" = 'is_hy2_realm' ] && echo 'enable' || echo 'disable')"
@@ -3127,9 +3141,7 @@ nginx_pid() {
   ps -eo pid,args | awk -v d="$WORK_DIR" '$0~(d"/nginx.conf") && /nginx: master process/{print $1;exit}'
 }
 
-# 同步脚本 nginx：需要则启动/热重载，不需要则停止（状态收敛）
-# - nginx.conf 存在：已在运行则 reload，未运行则启动（失败不阻塞）
-# - nginx.conf 不存在：停止可能残留的脚本 nginx
+# 同步脚本 nginx（状态收敛）：nginx.conf 存在则已在跑就 reload、没跑就启动；不存在则停掉残留实例
 nginx_sync() {
   [ -s $WORK_DIR/nginx.conf ] || { nginx_stop; return; }
   if [ "$IS_DYNAMIC_SUB" = 'is_dynamic_sub' ]; then
@@ -3148,20 +3160,26 @@ nginx_sync() {
 # pidfile 优先：read/kill 均为 builtin，正常路径 0 fork，避免进程数吃紧时 ps|awk 撞 EAGAIN。
 nginx_stop() {
   local _NGINX_PID='' _CMDLINE=''
-  IFS= read -r _NGINX_PID < /var/run/nginx.pid 2>/dev/null
+  # pidfile 优先：read/kill 是 builtin，正常路径 0 fork，避免 pids.max 吃紧时撞 fork: retry。
+  # 重定向必须「2>/dev/null 在前、< 文件 在后」，否则文件不存在的报错会先打到终端。
+  if [ -r /var/run/nginx.pid ]; then
+    IFS= read -r _NGINX_PID 2>/dev/null < /var/run/nginx.pid
+  fi
   if [[ "$_NGINX_PID" =~ ^[0-9]+$ ]]; then
     # 校验确属本脚本实例（nginx 会改写 argv title），避免误杀同机其他 nginx
-    IFS= read -r -d '' _CMDLINE < "/proc/${_NGINX_PID}/cmdline" 2>/dev/null
+    IFS= read -r -d '' _CMDLINE 2>/dev/null < "/proc/${_NGINX_PID}/cmdline"
     [[ "$_CMDLINE" == *"${WORK_DIR}/nginx.conf"* ]] || _NGINX_PID=''
   else
     _NGINX_PID=''
   fi
-  # pidfile 缺失或不属于本实例时才 fork 扫描兜底
+  # 2) pidfile 缺失或不属于本实例时才 fork 扫描兜底
   [ -n "$_NGINX_PID" ] || _NGINX_PID=$(nginx_pid)
   [[ "$_NGINX_PID" =~ ^[0-9]+$ ]] || return 0
-  kill -QUIT "$_NGINX_PID" 2>/dev/null
-  sleep 1
-  kill -9 "$_NGINX_PID" 2>/dev/null || true
+  # 先 TERM 让 master 自己回收 worker，kill -0 探活后再补 KILL；0.2s 足够它关掉监听套接字。
+  kill -TERM "$_NGINX_PID" 2>/dev/null
+  sleep 0.2
+  kill -0 "$_NGINX_PID" 2>/dev/null && kill -KILL "$_NGINX_PID" 2>/dev/null
+  return 0
 }
 
 # ===================== 动态订阅：模板、渲染器与 FastCGI 生命周期 =====================
@@ -3362,7 +3380,7 @@ DYNAMIC_META_FILE="${DYNAMIC_DIR}/meta.env"
 DYNAMIC_HOST_TOKEN='__AX_DYNAMIC_HOST__'
 DYNAMIC_URI_HOST_TOKEN='__AX_DYNAMIC_URI_HOST__'
 
-ax_valid_host() {
+valid_host() {
   local ADDR="$1" OCT
   if [[ "$ADDR" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
     IFS='.' read -r -a OCT <<< "$ADDR"
@@ -3375,20 +3393,20 @@ ax_valid_host() {
   return 1
 }
 
-ax_b64_decode() {
+b64_decode() {
   local S=$(printf '%s' "$1" | tr '_-' '/+') M=$(( ${#1} % 4 ))
   [ "$M" = 2 ] && S+='=='
   [ "$M" = 3 ] && S+='='
   printf '%s' "$S" | base64 -d 2>/dev/null
 }
 
-ax_render_body() {
+render_body() {
   local BODY="$1" FMT="$2" LINE OUT='' PAYLOAD DEC NEW PREFIX AFTER TOKEN
   BODY=$(printf '%s' "$BODY" | sed -e "s|${DYNAMIC_HOST_TOKEN}|${T_IP}|g" -e "s|${DYNAMIC_URI_HOST_TOKEN}|${T_SUB_IP1:-$T_IP1}|g")
   while IFS= read -r LINE; do
     if [ "$FMT" = 'v2rayn' ] && [[ "$LINE" == v2rayn://* ]]; then
       PAYLOAD="${LINE##*/}"
-      DEC=$(ax_b64_decode "$PAYLOAD")
+      DEC=$(b64_decode "$PAYLOAD")
       if [[ "$DEC" == *__AX_DYNAMIC_* ]]; then
         DEC=$(printf '%s' "$DEC" | sed -e "s|${DYNAMIC_HOST_TOKEN}|${T_IP}|g" -e "s|${DYNAMIC_URI_HOST_TOKEN}|${T_SUB_IP1:-$T_IP1}|g")
         NEW=$(printf '%s' "$DEC" | base64 -w0 | tr '+/' '-_' | tr -d '=')
@@ -3397,7 +3415,7 @@ ax_render_body() {
     elif [[ "$LINE" == *://* ]]; then
       AFTER="${LINE#*://}"; TOKEN="${AFTER%%[?@#]*}"
       if [ "${#TOKEN}" -ge 16 ]; then
-        DEC=$(ax_b64_decode "$TOKEN")
+        DEC=$(b64_decode "$TOKEN")
         if [[ "$DEC" == *__AX_DYNAMIC_* ]]; then
           DEC=$(printf '%s' "$DEC" | sed -e "s|${DYNAMIC_HOST_TOKEN}|${T_IP}|g" -e "s|${DYNAMIC_URI_HOST_TOKEN}|${T_SUB_IP1:-$T_IP1}|g")
           NEW=$(printf '%s' "$DEC" | base64 -w0)
@@ -3410,7 +3428,7 @@ ax_render_body() {
   printf '%s' "${OUT%$'\n'}"
 }
 
-ax_render_core() {
+render_core() {
   local FORMAT="${SUB_FORMAT:-}" HOST="${CLIENT_HOST:-}" ADDR='' T_IP='' T_IP1=''
   local ARGO_DOMAIN='' WAN4='' WAN6='' NGINX_PORT='' UUID='' GENERATED_AT=''
   local BAD=$'Status: 421\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nInvalid Host\r\n'
@@ -3431,12 +3449,12 @@ ax_render_core() {
   # Argo 域名访问（固定隧道域名 或 临时 trycloudflare 域名）：直连回退 WAN4→WAN6，不把 Argo 域名写进 server。
   if { [ -n "$ARGO_DOMAIN" ] && [ "$HOST" = "$ARGO_DOMAIN" ]; } || [[ "$HOST" == *trycloudflare.com ]]; then
     ADDR="${WAN4:-$WAN6}"
-    ax_valid_host "$ADDR" || { printf '%s' "$BAD"; return; }
+    valid_host "$ADDR" || { printf '%s' "$BAD"; return; }
     case "$ADDR" in
       *:* ) T_IP="$ADDR"; T_IP1="[$ADDR]" ;;
       * ) T_IP="$ADDR"; T_IP1="$ADDR" ;;
     esac
-  elif ax_valid_host "$HOST"; then
+  elif valid_host "$HOST"; then
     case "$HOST" in
       *:* ) T_IP="$HOST"; T_IP1="[$HOST]" ;;
       * ) T_IP="$HOST"; T_IP1="$HOST" ;;
@@ -3444,11 +3462,10 @@ ax_render_core() {
   else
     printf '%s' "$BAD"; return
   fi
-  # mihomo 内核侧常关 IPv6（如 Clash Verge 全局配置 ipv6: false），IPv6 入口拉到的 clash 配置
-  # 若把 IPv6 写进 provider 回源地址，内核 dial 会直接失败，订阅里一个节点都没有；
-  # Nginx 双栈监听同一端口，这里让 clash 的 provider 地址改用服务端 IPv4，两种入口都能用。
+  # mihomo 内核常关 IPv6，IPv6 入口拉到的 clash 配置若把 IPv6 写进 provider 会拨号失败、
+  # 一个节点都没有；Nginx 双栈同端口监听，这里让 provider 改用服务端 IPv4，两种入口都能用。
   local T_SUB_IP1="$T_IP1"
-  if [ "$FORMAT" = 'clash' ] && [[ "$HOST" == *:* ]] && ax_valid_host "$WAN4"; then
+  if [ "$FORMAT" = 'clash' ] && [[ "$HOST" == *:* ]] && valid_host "$WAN4"; then
     T_SUB_IP1="$WAN4"
   fi
 
@@ -3459,10 +3476,10 @@ ax_render_core() {
     shadowrocket|v2rayn|throne) B64=1 ;;
   esac
   if [ "$B64" = 1 ]; then
-    BODY=$(ax_b64_decode "$BODY") || { printf '%s' "$ERROR"; return; }
+    BODY=$(b64_decode "$BODY") || { printf '%s' "$ERROR"; return; }
     [ -n "$BODY" ] || { printf '%s' "$ERROR"; return; }
   fi
-  BODY=$(ax_render_body "$BODY" "$FORMAT")
+  BODY=$(render_body "$BODY" "$FORMAT")
   if [[ "$BODY" == *__AX_DYNAMIC_* ]]; then
     printf '%s' "$ERROR"
     return
@@ -3472,7 +3489,7 @@ ax_render_core() {
   fi
   printf 'Content-Type: text/plain; charset=utf-8\r\n\r\n%s\n' "$BODY"
 }
-ax_render_core
+render_core
 RENDER_SCRIPT_EOF
   if [ ! -s "$DYNAMIC_RENDER_SCRIPT" ] || ! bash -n "$DYNAMIC_RENDER_SCRIPT" 2>/dev/null; then
     rm -f "$DYNAMIC_RENDER_SCRIPT"
@@ -4771,7 +4788,7 @@ EOF
         ;;
       "$(text 27)" )
         cmd_systemctl enable argo
-        cmd_systemctl status argo &>/dev/null && info "\n Argo $(text 28) $(text 37) \n" || warning "\n Argo $(text 28) $(text 38) \n"
+        wait_service_active argo 15 && info "\n Argo $(text 28) $(text 37) \n" || warning "\n Argo $(text 28) $(text 38) \n"
         ;;
       "$(text 28)" )
         info "\n Argo $(text 28) $(text 37) \n"
@@ -4784,7 +4801,7 @@ EOF
       ;;
     "$(text 27)" )
       cmd_systemctl enable xray
-      cmd_systemctl status xray &>/dev/null && info "\n Xray $(text 28) $(text 37) \n" || warning "\n Xray $(text 28) $(text 38) \n"
+      wait_service_active xray 10 && info "\n Xray $(text 28) $(text 37) \n" || warning "\n Xray $(text 28) $(text 38) \n"
       ;;
     "$(text 28)" )
       info "\n Xray $(text 28) $(text 37) \n"
@@ -4918,15 +4935,19 @@ export_list() {
   fi
 
   local APP
-  [ "$IS_ARGO" = 'is_argo' ] && [ "${STATUS[0]}" != "$(text 28)" ] && APP+=(Argo)
-  [ "${STATUS[1]}" != "$(text 28)" ] && APP+=(Xray)
+  # 只把「已安装但未运行」(text 27) 计入询问：text 28 是正在运行无需询问，text 26 是未安装也无从开启。
+  # 用 != text 28 会把刚启动成功、仍在 activating (auto-restart) 窗口里的服务误判成未开启。
+  [ "$IS_ARGO" = 'is_argo' ] && [ "${STATUS[0]}" = "$(text 27)" ] && APP+=(Argo)
+  [ "${STATUS[1]}" = "$(text 27)" ] && APP+=(Xray)
   # 模板模式必须无交互：不询问、不 exit，否则子 shell 生成模板时会吞掉 stdin 或提前终止。
   if [ "${#APP[@]}" -gt 0 ] && [ "$SUB_MODE" != 'dynamic_template' ]; then
     reading "\n $(text 50) " OPEN_APP
     if [ "${OPEN_APP,,}" = 'y' ]; then
-      [ "$IS_ARGO" = 'is_argo' ] && [ "${STATUS[0]}" != "$(text 28)" ] && cmd_systemctl enable argo
-      [ "${STATUS[1]}" != "$(text 28)" ] && cmd_systemctl enable xray
-      sleep 2
+      [ "$IS_ARGO" = 'is_argo' ] && [ "${STATUS[0]}" = "$(text 27)" ] && cmd_systemctl enable argo
+      [ "${STATUS[1]}" = "$(text 27)" ] && cmd_systemctl enable xray
+      # 等两个服务真正 running 再统计内存，避免撞进 auto-restart 窗口取到空 PID
+      [ "$IS_ARGO" = 'is_argo' ] && wait_service_active argo 15
+      wait_service_active xray 10
       check_install
       [ "$IS_ARGO" = 'is_argo' ] && ARGO_PID=$(ps -eo pid,args | awk -v d="$WORK_DIR" '$0~(d"/cloudflared"){print $1;exit}')
       [ -n "$ARGO_PID" ] && ARGO_MEM="$(awk '/VmRSS/{printf "%.1f", $2/1024}' /proc/${ARGO_PID%% *}/status) MB"
@@ -4983,9 +5004,8 @@ export_list() {
 
   # 统一生成所有客户端订阅
   local SERVER_PORT_NOW=${SERVER_PORT:-443}
-  # 节点排序：按各协议真实监听端口升序（与 sing-box.sh 对齐）。排序键取 xray inbound
-  # 实际监听端口（fetch_nodes_value 已从 inbound.json 读出）；WS/XHTTP-CDN 节点 URI 里的
-  # CDN 端口 443 保持原样、不参与排序。端口并列时保持 NODE_TAG 固定次序（稳定插入排序）。
+  # 节点排序：按各协议真实监听端口升序（与 sing-box.sh 一致）；CDN 节点 URI 里的 443 不参与排序，
+  # 端口并列时保持 NODE_TAG 原次序（稳定插入排序）。
   local -a _AX_PORTS=("$REALITY_PORT" "$HY2_PORT" "$GRPC_PORT" "$VLESS_WS_PORT" "$VMESS_WS_PORT" "$TROJAN_WS_PORT" "$SS_WS_PORT" "$VLESS_XHTTP_PORT" "$XHTTP_H2_PORT" "$XHTTP_PORT" "$TROJAN_PORT" "$SS2022_PORT")
   local -a _AX_ENABLED=() _AX_SORT_KEY=() _AX_NODE_ORDER=()
   local _ax_i _ax_j _ax_key_port _ax_key_idx _ax_prev_idx
@@ -5006,10 +5026,7 @@ export_list() {
   done
 
   local CLASH='proxies:' SHADOWROCKET_SUBSCRIBE='' V2RAYN_SUBSCRIBE='' SHADOWROCKET_DISPLAY='' V2RAYN_DISPLAY=''
-  # 先按固定次序收集各格式节点块，最后按 _AX_NODE_ORDER 一次性拼装。
-  # 各格式节点集合不同（xhttp-h1.1-cdn 无 throne/sing-box、xhttp-h2/h3 无 sing-box 等），
-  # 必须分别记录各自的下标集合，拼装时按集合过滤——不能按全部协议数校验，否则块数
-  # 不一致会整体回退原序（sing-box.sh 踩过的坑）。
+  # 各格式节点集合不同，必须按各自下标集合过滤拼装；按全部协议数校验会让块数不符时整体回退原序。
   local -a _AX_CLASH=() _AX_SR=() _AX_V2=() _AX_TH=() _AX_SB=() _AX_SBTAG=()
   local -a _AX_CLASH_IDS=() _AX_SR_IDS=() _AX_V2_IDS=() _AX_TH_IDS=() _AX_SB_IDS=()
   _add() {
@@ -5151,10 +5168,8 @@ export_list() {
     "ss://${SS_DIRECT_METHOD}:${SS2022_PASSWORD}@${SERVER_IP_1}:${SS2022_PORT}#${NODE_NAME// /%20}%20${NODE_TAG[11]}" \
     "${NODE_NAME} ${NODE_TAG[11]}" "11"
 
-  # 按真实监听端口升序拼装各格式订阅串。先拼后写：订阅文件与 list 展示（*_DISPLAY、
-  # CLASH_DISPLAY、SINGBOX_DISPLAY）共用同一份结果，天然保持同序，无需二次重排。
-  # CLASH 保持字面 "\n  - " 前缀（echo -e 后 proxies: 独立成首行、节点两空格缩进）；
-  # *_DISPLAY 保持字面 '\n\n' 分隔（展示时 echo -e 解释）。
+  # 按真实监听端口升序拼装；订阅文件与 list 展示共用同一份结果，天然同序无需二次重排。
+  # CLASH 保持字面 "\n  - " 前缀，*_DISPLAY 保持字面 '\n\n' 分隔（展示时由 echo -e 解释）。
   local SINGBOX_OUTBOUNDS='' SINGBOX_TAGS='' SINGBOX_SEP=''
   local _ax_pos
   for _ax_i in "${_AX_NODE_ORDER[@]}"; do
@@ -5321,10 +5336,8 @@ ${SINGBOX_BLOCK}
 "
   fi
 
-  # 订阅聚合 URL：仅 IS_SUB=is_sub 时显示
-  # 动态订阅开启时，auto 位置直接显示多 Host 地址列表。
-  # argox 只有一个 auto（无 auto2），故不需要"模版 1/2"标签。
-  # 二维码同步跟随：取动态列表第一个可用地址（IPv4→IPv6→域名→隧道），列表为空回退静态 auto，不输出空二维码。
+  # 订阅聚合 URL：仅 IS_SUB=is_sub 时显示。动态订阅开启时 auto 位置改为多 Host 地址列表，
+  # 二维码跟随取列表第一个可用地址（IPv4→IPv6→域名→隧道），为空则回退静态 auto。
   local SUB_URL_BLOCK='' AUTO_SUBSCRIBE="${_SUB_SCHEME}://${_SUB_DOMAIN}/${UUID}/auto"
   local QR_SUBSCRIBE="${AUTO_SUBSCRIBE}"
   if [ "$IS_SUB" = 'is_sub' ] && dynamic_sub_enabled; then
@@ -5764,9 +5777,8 @@ change_protocols() {
     fi
   fi
 
-  # 移除所有 WS/XHTTP 且有现有 cloudflared → 主动清理：
-  # 有订阅且固定隧道（--token/--config）→ 保留（订阅继续经固定域名分发），IS_ARGO 保持 is_argo；
-  # 无订阅或临时隧道（--url）→ 停止服务、移除开机启动、删除守护文件、删除二进制和 tunnel 配置
+  # 移除所有 WS/XHTTP 且有 cloudflared 时主动清理：有订阅 + 固定隧道则保留（IS_ARGO 保持 is_argo）；
+  # 无订阅或临时隧道 → 停服务、去掉开机启动、删守护文件与二进制、tunnel 配置。
   if ! $_HAS_WS_XHTTP_FINAL && [ -s "${ARGO_DAEMON_FILE}" ]; then
     if [ "$IS_SUB" = 'is_sub' ] && ! grep -qs -- '--url' "${ARGO_DAEMON_FILE}" && { [ "${IS_ARGO_EXPLICIT:-false}" != 'true' ] || [ "$IS_ARGO" = 'is_argo' ]; }; then
       IS_ARGO=is_argo
@@ -5929,15 +5941,16 @@ EOF
     write_argo_daemon
 
     cmd_systemctl enable argo
+    # 后面紧接着就要 check_install + export_list，必须等 cloudflared 真正稳定 running，
+    # 否则会撞进 auto-restart 窗口，把刚启动的服务判成「已安装未运行」并弹询问。
+    wait_service_active argo 15
 
   elif [ -s "$WORK_DIR/tunnel.json" ]; then
     cmd_systemctl restart argo
+    wait_service_active argo 15
   fi
 
-  # 重写 xray 守护进程文件（重装/改协议场景）。
-  # 原逻辑：Alpine 不动 init.d（start_pre 已动态检查 nginx），仅 systemd 按 _NEED_NGINX 重写 ExecStartPre。
-  # 现统一走 write_xray_daemon，通过临时映射 INSTALL_NGINX=(_NEED_NGINX?y:n) 保持与原 systemd 分支等价，
-  # 同时 Alpine 分支也顺带刷新 init.d（函数内 start_pre 等价实现旧逻辑），不会比不刷新更差。
+  # 重装/改协议场景重写 xray 守护文件：统一走 write_xray_daemon，用临时映射 INSTALL_NGINX=(_NEED_NGINX?y:n) 写入。
   local INSTALL_NGINX="y"
   [ "$_NEED_NGINX" = 'false' ] && INSTALL_NGINX="n"
   write_xray_daemon
@@ -5959,10 +5972,9 @@ EOF
   else
     warning "\n $(text 94) \n"
   fi
-  check_install
-  cmd_systemctl status xray &>/dev/null \
-    && info "\n Xray $(text 28) $(text 37) \n" \
-    || warning "\n Xray $(text 28) $(text 38) \n"
+  # api_hot_reload 的降级路径会 enable xray 后立刻返回，此处必须等 running 再进 export_list：
+  # export_list 内部自带 check_install，此前的采样在服务稳定后即失效，不必提前多跑一次。
+  wait_service_active xray 10 && info "\n Xray $(text 28) $(text 37) \n" || warning "\n Xray $(text 28) $(text 38) \n"
   export_list
   sync_firewall_rules
 }
@@ -5981,7 +5993,7 @@ change_argo() {
       ;;
     * )
       ARGO_TYPE='Try'
-      cmd_systemctl enable argo && sleep 2 && cmd_systemctl status argo &>/dev/null && fetch_tunnel_domain quick
+      cmd_systemctl enable argo && wait_service_active argo 15 && fetch_tunnel_domain quick
   esac
 
   # 若 Try 隧道且已安装 xhttp-h1.1-cdn，在类型后附加提示
@@ -6046,6 +6058,11 @@ change_argo() {
   nginx_sync
   [ -s "$WORK_DIR/tunnel.json" ] && json_argo
   cmd_systemctl enable argo
+  # enable 只是把服务拉起来，cloudflared 还要连 CF 边缘；不等它稳定就进 export_list，
+  # 会撞进 activating (auto-restart) 窗口，把刚起来的服务判成「已安装未运行」并弹询问。
+  wait_service_active argo 15
+  # 临时隧道域名随进程变化，重启后必须重新取一次，否则订阅里还是旧域名
+  grep -qs "^${DAEMON_RUN_PATTERN}.*--url" ${ARGO_DAEMON_FILE} && fetch_tunnel_domain quick
   export_list
 }
 
@@ -6127,7 +6144,7 @@ get_hy2_port() {
 
 # 端口应用后的通用后处理（方式 1 / 2 共用）：nginx / argo / 热加载 / hy2 端口跳跃目标重建 / 防火墙 / 订阅
 apply_ports_post() {
-  local HY2_OLD="$1" HY2_NEW="$2"
+  local HY2_OLD="$1" HY2_NEW="$2" _XRAY_OK
   fetch_nodes_value
   # proxy_pass 端口已更新，同步脚本 nginx（已在运行则 reload，未运行则启动）
   [ -s "$WORK_DIR/nginx.conf" ] && json_nginx
@@ -6152,13 +6169,13 @@ apply_ports_post() {
   fi
 
   FIREWALL_SILENT=1 sync_firewall_rules >/dev/null 2>&1 || true
-  [ -s "$WORK_DIR/tunnel.json" ] && cmd_systemctl restart argo
+  # api_hot_reload 可能走了 restart / enable 降级路径，必须等 running 再进 export_list：
+  # export_list 里的 check_install 是 STATUS[1]（Xray 状态）的唯一来源，先等再 export 才能打印正确状态。
+  _XRAY_OK=0
+  wait_service_active xray 10 && _XRAY_OK=1
+  [ -s "$WORK_DIR/tunnel.json" ] && { cmd_systemctl restart argo; wait_service_active argo 15; }
   export_list
-  cmd_systemctl status xray &>/dev/null && info "
- Xray $(text 28) $(text 37)
-" || warning "
- Xray $(text 27) $(text 38)
-"
+  [ "$_XRAY_OK" = 1 ] && info "\n Xray $(text 28) $(text 37) \n" || warning "\n Xray $(text 28) $(text 38) \n"
   # 显示新端口列表
   local PORTS=$(format_ports_display $(grep -v '^//' "$WORK_DIR/inbound.json" | $WORK_DIR/jq -r '.inbounds[] | .port // empty' 2>/dev/null))
   [ -n "$PORTS" ] && hint " $(text 160) "
@@ -6469,9 +6486,7 @@ custom_route_delete() {
   reading " $(text 139) " DELETE_INPUT
   [ -z "$DELETE_INPUT" ] && info " $(text 130) " && return
 
-  # 解析编号：全角/半角分隔符（，、；;|｜）统一为半角逗号后按 `,` 切分；
-  # 逐段去除首尾空格，段内含非数字/非连字符则整段丢弃，防止粘连误删；
-  # 支持范围段：2-4 / 2－4 表示 2、3、4 连续，反向如 4-2 无效
+  # 解析编号：全角/半角分隔符统一为半角逗号后切分；段内含非数字/非连字符则整段丢弃，防粘连误删。
   local DELETE_NUMS=()
   while IFS= read -r _seg; do
     _seg=$(sed 's/^[[:space:]]*//; s/[[:space:]]*$//' <<< "$_seg")
@@ -6620,7 +6635,7 @@ change_warp_account_apply() {
 
   cp "$OB_FILE" "$OB_FILE.bak"
 
-  # jq 原子更新：只替换 warp.privateKey 与 warp.address（publicKey 不触碰，沿用配置已有值）；V4 为空时保留原地址（手动输入场景）
+  # jq 原子更新：只改 warp.privateKey 与 warp.address（publicKey 沿用已有值）；V4 为空则保留原地址
   if [ -n "$V4" ]; then
     $WORK_DIR/jq --arg priv "$PRIVATE_KEY" --arg v4 "${V4}/32" --arg v6 "${ADDRESS6}/128" \
       '(.outbounds[] | select(.tag == "warp-masque") | .streamSettings.masqueSettings.warp | .privateKey) = $priv
@@ -6634,8 +6649,8 @@ change_warp_account_apply() {
 
   # 直接热更单个出站（内部已含 API 不可用时降级 restart 的兜底）；force 强制替换 masque 账户字段
   if api_hot_reload outbound "warp-masque" force; then
-    sleep 1
-    if cmd_systemctl status xray &>/dev/null; then
+    # 热更失败时 api_hot_reload 会降级 restart，固定 sleep 1 盖不住 RestartSec，改为等 running
+    if wait_service_active xray 10; then
       rm -f "$OB_FILE.bak"
       local WARP_PRIVATE="$PRIVATE_KEY" WARP_V6="$ADDRESS6"
       info "\n $(text 178) $(text 37) \n"
@@ -7171,9 +7186,8 @@ change_config() {
 
   # name/uuid/sni/ports 已经通过 api_hot_reload inbounds 热更新，无需再重启
   info "\n $(text 128) \n"
-  cmd_systemctl status xray &>/dev/null && \
-    info "\n Xray $(text 28) $(text 37) \n" || \
-    warning "\n Xray $(text 27) $(text 38) \n"
+  # 热更降级路径会 restart xray，此处等 running 再判定
+  wait_service_active xray 10 && info "\n Xray $(text 28) $(text 37) \n" || warning "\n Xray $(text 28) $(text 38) \n"
 
   FIREWALL_SILENT=1 sync_firewall_rules >/dev/null 2>&1 || true
   export_list
@@ -7217,43 +7231,57 @@ uninstall() {
 
 # Argo 与 Xray 的最新版本
 version() {
+  # 版本变量按应用名隔离（ARGO_* / XRAY_*），下载处各用各的，天然不会串版本。
+  # LOCAL / ONLINE 只作 text 43 的显示占位：每段把对应变量映射进来，下一段直接覆盖。
+  local APP LOCAL ONLINE ARGO_ONLINE ARGO_LOCAL XRAY_ONLINE XRAY_LOCAL
+
   # Argo (cloudflared) 版本检测：仅在已部署 Argo（守护进程文件存在）时进行
   if [ -s ${ARGO_DAEMON_FILE} ]; then
-    local APP=ARGO LOCAL ONLINE
-    ONLINE=$(wget --no-check-certificate --tries=2 --timeout=10 -qO- "${GH_PROXY}https://api.github.com/repos/cloudflare/cloudflared/releases/latest" | grep "tag_name" | cut -d \" -f4)
-    grep -q '.' <<< "$ONLINE" || error " $(text 74) \n"
-    LOCAL=$($WORK_DIR/cloudflared -v | awk '{for (i=1; i<NF; i++) if ($i=="version") {print $(i+1); exit}}')
+    ARGO_ONLINE=$(get_latest_version cloudflared)
+    grep -q '.' <<< "$ARGO_ONLINE" || error " $(text 74) \n"
+    ARGO_LOCAL=$($WORK_DIR/cloudflared -v | awk '{for (i=1; i<NF; i++) if ($i=="version") {print $(i+1); exit}}')
+    APP=ARGO LOCAL="$ARGO_LOCAL" ONLINE="$ARGO_ONLINE"
     info "\n $(text 43) "
-    [[ -n "$ONLINE" && "$ONLINE" != "$LOCAL" ]] && reading "\n $(text 9) " UPDATE[0] || info " $(text 44) "
+    [[ -n "$ARGO_ONLINE" && "$ARGO_ONLINE" != "$ARGO_LOCAL" ]] && reading "\n $(text 9) " UPDATE[0] || info " $(text 44) "
   fi
 
   # Xray 版本检测
-  local ONLINE=$(get_xray_version)
-  [ -z "$ONLINE" ] && error " $(text 74) "
-  local LOCAL=$($WORK_DIR/xray version | awk '{for (i=1; i<NF; i++) if ($i=="Xray") {print $(i+1); exit}}')
-  local APP=Xray && info "\n $(text 43) "
-  [[ -n "$ONLINE" && "$ONLINE" != "$LOCAL" ]] && reading "\n $(text 9) " UPDATE[1] || info " $(text 44) "
+  XRAY_ONLINE=$(get_latest_version xray)
+  [ -z "$XRAY_ONLINE" ] && error " $(text 74) "
+  XRAY_LOCAL=$($WORK_DIR/xray version | awk '{for (i=1; i<NF; i++) if ($i=="Xray") {print $(i+1); exit}}')
+  APP=Xray LOCAL="$XRAY_LOCAL" ONLINE="$XRAY_ONLINE"
+  info "\n $(text 43) "
+  [[ -n "$XRAY_ONLINE" && "$XRAY_ONLINE" != "$XRAY_LOCAL" ]] && reading "\n $(text 9) " UPDATE[1] || info " $(text 44) "
 
   [[ "${UPDATE[*],,}" =~ y ]] && check_system_info
   if [ "${UPDATE[0],,}" = 'y' ]; then
-    wget --no-check-certificate -O $TEMP_DIR/cloudflared ${GH_PROXY}https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$ARGO_ARCH 2>/dev/null
+    # 按探测到的版本号精确下载，而不是 latest/download：否则用户确认升级后可能又拿到另一个版本，
+    # 且 /version 里显示的「最新版本」与实际装上的不一致。失败自动重试（第 2 次起去掉代理直连）。
+    local ARGO_UP_URL ARGO_TRY
+    for ARGO_TRY in 1 2 3; do
+      rm -f "$TEMP_DIR/cloudflared"
+      ARGO_UP_URL="${GH_PROXY}https://github.com/cloudflare/cloudflared/releases/download/${ARGO_ONLINE}/cloudflared-linux-$ARGO_ARCH"
+      [ "$ARGO_TRY" -ge 2 ] && ARGO_UP_URL="https://github.com/cloudflare/cloudflared/releases/download/${ARGO_ONLINE}/cloudflared-linux-$ARGO_ARCH"
+      wget --no-check-certificate -qO "$TEMP_DIR/cloudflared" "$ARGO_UP_URL" 2>/dev/null || { sleep 3; continue; }
+      [ -s "$TEMP_DIR/cloudflared" ] && break || { rm -f "$TEMP_DIR/cloudflared"; sleep 3; }
+    done
     if [ -s $TEMP_DIR/cloudflared ]; then
       cmd_systemctl disable argo
       chmod +x $TEMP_DIR/cloudflared && mv $TEMP_DIR/cloudflared $WORK_DIR/cloudflared
       cmd_systemctl enable argo
-      cmd_systemctl status argo &>/dev/null && info " Argo $(text 28) $(text 37)" || error " Argo $(text 28) $(text 38) "
+      wait_service_active argo 15 && info " Argo $(text 28) $(text 37)" || error " Argo $(text 28) $(text 38) "
     else
       local APP=ARGO && error "\n $(text 48) "
     fi
   fi
   if [ "${UPDATE[1],,}" = 'y' ]; then
     # 直接使用文件路径，仅保留 URL 切换变量、循环计数变量。
-    # 先下载到临时 zip 并校验可解压，避免中断导致损坏的压缩包直接喂给 unzip 报错；失败自动重试（第2次起去掉代理直连）
+    # 先下到临时 zip 并 unzip -t 校验，避免中断产生坏包直接喂给 unzip；失败自动重试（第 2 次起直连）
     local XRAY_ZIP_URL XRAY_TRY
     for XRAY_TRY in 1 2 3; do
       rm -f "$TEMP_DIR/Xray-linux-$XRAY_ARCH.zip"
-      XRAY_ZIP_URL="${GH_PROXY}https://github.com/XTLS/Xray-core/releases/download/v${ONLINE}/Xray-linux-$XRAY_ARCH.zip"
-      [ "$XRAY_TRY" -ge 2 ] && XRAY_ZIP_URL="https://github.com/XTLS/Xray-core/releases/download/v${ONLINE}/Xray-linux-$XRAY_ARCH.zip"
+      XRAY_ZIP_URL="${GH_PROXY}https://github.com/XTLS/Xray-core/releases/download/v${XRAY_ONLINE}/Xray-linux-$XRAY_ARCH.zip"
+      [ "$XRAY_TRY" -ge 2 ] && XRAY_ZIP_URL="https://github.com/XTLS/Xray-core/releases/download/v${XRAY_ONLINE}/Xray-linux-$XRAY_ARCH.zip"
       wget --no-check-certificate -qO "$TEMP_DIR/Xray-linux-$XRAY_ARCH.zip" "$XRAY_ZIP_URL" 2>/dev/null || { sleep 3; continue; }
       [ -s "$TEMP_DIR/Xray-linux-$XRAY_ARCH.zip" ] || { sleep 3; continue; }
       # unzip -t 完整解压校验：损坏/中断的 zip 会在这里被拦截；校验通过即结束重试
@@ -7267,9 +7295,9 @@ version() {
       unzip -qo "$TEMP_DIR/Xray-linux-$XRAY_ARCH.zip" xray *.dat -d $WORK_DIR >/dev/null 2>&1; rm -f $TEMP_DIR/Xray*.zip
       chmod +x ${WORK_DIR}/xray
       cmd_systemctl enable xray
-      sleep 2
-      # 检查新版本是否成功运行
-      if cmd_systemctl status xray &>/dev/null; then
+
+      # 检查新版本是否成功运行（等待真正 running，避免 auto-restart 窗口误判）
+      if wait_service_active xray 10; then
         # 运行成功，删除备份
         rm -f ${WORK_DIR}/xray.bak
         info " Xray $(text 28) $(text 37) "
@@ -7278,15 +7306,15 @@ version() {
         warning "\n $(text 188) \n"
         mv ${WORK_DIR}/xray.bak ${WORK_DIR}/xray
         cmd_systemctl enable xray
-        sleep 2
-        cmd_systemctl status xray &>/dev/null && info "\n $(text 189) \n" || error "\n $(text 177) \n"
+
+        wait_service_active xray 10 && info "\n $(text 189) \n" || error "\n $(text 177) \n"
       fi
     else
       local APP=Xray && error "\n $(text 48) "
     fi
   fi
 
-  # 全部升级完成后统一处理：仅当升级过 Argo 且当前是临时隧道（--url）时，重启后隧道域名会变化，需重新获取并刷新节点信息
+  # 升级完成后统一处理：若升级过 Argo 且当前是临时隧道，重启后域名会变，需重取并刷新节点信息
   if [ "${UPDATE[0],,}" = 'y' ] && grep -qs "^${DAEMON_RUN_PATTERN}.*--url" ${ARGO_DAEMON_FILE} && cmd_systemctl status argo &>/dev/null; then
     fetch_tunnel_domain quick
     export_list
@@ -7316,7 +7344,7 @@ menu_setting() {
     # Argo 选项：仅当 Argo 守护进程文件存在时才显示
     if [ -s "${ARGO_DAEMON_FILE}" ]; then
       if [ "${STATUS[0]}" = "$(text 28)" ]; then
-        local ARGO_PID=$(ps -eo pid,args | awk -v d="$WORK_DIR" '$0~(d"/cloudflared"){print $1;exit}')
+        local ARGO_PID=$(awk -v d="$WORK_DIR" '$0 ~ (d"/cloudflared"){print $1;exit}' <<< "$PS_LIST")
         [ -n "$ARGO_PID" ] && ARGO_MEMORY="$(text 52): $(awk '/VmRSS/{printf "%.1f", $2/1024}' /proc/${ARGO_PID%% *}/status 2>/dev/null) MB"
         OPTION[_opt]="$(printf '%3d.' $_opt) $(text 27) Argo (argox -a)"
       else
@@ -7329,8 +7357,7 @@ menu_setting() {
       }" ||
       eval "ACTION[$_opt]() {
         cmd_systemctl enable argo
-        sleep 2
-        cmd_systemctl status argo &>/dev/null && info \"\n Argo \$(text 28) \$(text 37)\" || error \" Argo \$(text 28) \$(text 38) \"
+        wait_service_active argo 15 && info \"\n Argo \$(text 28) \$(text 37)\" || error \" Argo \$(text 28) \$(text 38) \"
         grep -qs \"^${DAEMON_RUN_PATTERN}.*--url\" ${ARGO_DAEMON_FILE} && fetch_tunnel_domain quick && export_list
       }"
       ((_opt++))
@@ -7341,7 +7368,7 @@ menu_setting() {
       [ -n "$NGINX_PID" ] && NGINX_MEMORY="$(text 52): $(awk '/VmRSS/{printf "%.1f", $2/1024}' /proc/${NGINX_PID%% *}/status 2>/dev/null) MB"
     fi
     if [ "${STATUS[1]}" = "$(text 28)" ]; then
-      local XRAY_PID=$(ps -eo pid,args | awk -v d="$WORK_DIR" '$0~(d"/xray"){print $1;exit}')
+      local XRAY_PID=$(awk -v d="$WORK_DIR" '$0 ~ (d"/xray"){print $1;exit}' <<< "$PS_LIST")
       [ -n "$XRAY_PID" ] && XRAY_MEMORY="$(text 52): $(awk '/VmRSS/{printf "%.1f", $2/1024}' /proc/${XRAY_PID%% *}/status 2>/dev/null) MB"
       OPTION[_opt]="$(printf '%3d.' $_opt) $(text 27) Xray (argox -x)"
     else
@@ -7354,8 +7381,7 @@ menu_setting() {
     }" ||
     eval "ACTION[$_opt]() {
       cmd_systemctl enable xray
-      sleep 2
-      cmd_systemctl status xray &>/dev/null && info \"\n Xray \$(text 28) \$(text 37)\" || error \" Xray \$(text 28) \$(text 38) \"
+      wait_service_active xray 10 && info \"\n Xray \$(text 28) \$(text 37)\" || error \" Xray \$(text 28) \$(text 38) \"
     }"
     ((_opt++))
 
@@ -7464,10 +7490,8 @@ menu() {
 [ "$IS_UNINSTALL" != 'is_uninstall' ] && check_cdn
 statistics_of_run-times update argox.sh 2>/dev/null
 
-###### 旧版 WARP 出站迁移：1) proxySettings → dialerProxy（Xray ≥26.9 已移除 outbound.proxySettings）；2) WireGuard（UDP）出站切换为 MASQUE（H2/TCP 443），将于 2026年12月31日移除
-###### 1) 存在 proxySettings 的 warp-IPv4 / warp-IPv6：删 proxySettings，补 sockopt.dialerProxy 与 domainStrategy（UseIPv4/UseIPv6，dialerProxy 下 Freedom 不解析域名，须显式指定协议栈）
-###### 2) 存在 wireguard 出站：整体替换为 masque 出站（--masque-register 注册优先，失败回退内置共享值），dialerProxy 改指 warp-masque，routing 不动
-###### 两步改写后统一 xray -test 校验，通过则 Xray API 热加载（rmo/ado，失败则后台重启兑底，避免 SSH 断开），不通过则放弃迁移保留原配置
+###### 旧版 WARP 出站迁移：proxySettings → dialerProxy（Xray ≥26.9 已移除），WireGuard 出站 → MASQUE（2026-12-31 移除）
+###### 改写后统一 xray -test 校验，通过则 API 热加载（rmo/ado，失败后台重启兜底），不通过则保留原配置
 if [ -x "$WORK_DIR/jq" ] && [ -s "$WORK_DIR/outbound.json" ] && [[ "$(date +%Y%m%d)" < "20270101" ]]; then
 
   # 步骤 1：proxySettings → dialerProxy + domainStrategy（幂等：仅含 proxySettings 的旧配置触发）
@@ -7636,9 +7660,8 @@ if [ "$IS_UNINSTALL" != 'is_uninstall' ] && [[ "$(date +%Y%m%d)" < "20270101" ]]
 fi
 
 
-###### VMess 加密方式迁移：Xray ≥26.7.11 已移除 VMess 的 none / zero（空加密载荷），将于 2026年12月31日移除
-###### 检测订阅文件中 vmess-ws 节点的 none / zero / auto 并就地改写为 aes-128-gcm：clash / proxies 明文直改；throne 单层 base64；shadowrocket / v2rayn 的加密方式藏在内层 base64，需解两层再回编
-###### 新装实例由 export_list 直接输出 aes-128-gcm，此处只兜底旧订阅；仅处理 vmess 节点，vless / trojan / ss 链接（含 encryption=none）一律不动
+###### VMess 加密迁移（2026-12-31 移除）：检测订阅里 vmess-ws 的 none / zero / auto 并改写为 aes-128-gcm
+###### clash/proxies 明文直改，throne 单层 base64，shadowrocket/v2rayn 藏在内层需解两层再回编；vless/trojan/ss 不动
 if [ -d "$WORK_DIR/subscribe" ] && [[ "$(date +%Y%m%d)" < "20270101" ]]; then
 
   # 1) 明文订阅（clash / proxies）：ss 的 cipher 取值不同，不会误伤
@@ -7657,7 +7680,7 @@ if [ -d "$WORK_DIR/subscribe" ] && [[ "$(date +%Y%m%d)" < "20270101" ]]; then
     rm -f "$TEMP_DIR/sub_throne.txt"
   fi
 
-  # 3) 双层 base64 订阅（shadowrocket / v2rayn）：内层分别是 "cipher:uuid@host:port" 与含 "scy" 的 JSON，解开后统一按行首/scy 改写
+  # 3) 双层 base64 订阅（shadowrocket / v2rayn）：内层为 "cipher:uuid@host:port" 或含 scy 的 JSON，解开后改写
   for _vm_f in shadowrocket v2rayn; do
     [ -s "$WORK_DIR/subscribe/$_vm_f" ] || continue
     base64 -d "$WORK_DIR/subscribe/$_vm_f" > "$TEMP_DIR/sub_$_vm_f.txt" 2>/dev/null || continue
@@ -7692,8 +7715,7 @@ if [ -d "$WORK_DIR/subscribe" ] && [[ "$(date +%Y%m%d)" < "20270101" ]]; then
 fi
 
 # ── 传参处理1: 语言识别 + SKIP_MENU 检测（在 select_language 之前） ──
-# 支持 --LANGUAGE C|E 长参数，在 select_language() 之前识别，避免非交互安装仍弹出语言选择。
-# 同时检测是否有任何 --XXX 长参数，有则跳过主菜单直接进入菜单 2（install_argox）。
+# 识别 --LANGUAGE C|E，避免非交互安装仍弹语言选择；有任何 --XXX 长参数则跳过主菜单直接安装。
 for ((_param_i=1; _param_i<=$#; _param_i++)); do
   eval "_param_v=\${${_param_i}}"
   case "${_param_v^^}" in
@@ -7716,9 +7738,8 @@ for ((_param_i=1; _param_i<=$#; _param_i++)); do
 done
 unset _param_i _param_v _param_n _param_lang
 
-# ── 传参处理2: 长参数解析（在 getopts 之前） ──
-# 可以是 Key Value 或者 Key=Value 的形式。
-# 传参处理: 把所有的 = 变为空格，但保留 =" ，因为 Json TunnelSecret 是 =" 结尾的
+# ── 传参处理2: 长参数解析（在 getopts 之前）──
+# 支持 Key Value 与 Key=Value 两种写法（把所有 = 变成空格，但保留 =" 以兼容 Json TunnelSecret）。
 ALL_PARAMETER=($(sed -E 's/=([^"])/ \1/g' <<< $*))
 # 已传参的变量跳过交互，未传参的变量仍交互询问。
 
@@ -7761,11 +7782,8 @@ for z in ${!ALL_PARAMETER[@]}; do
   esac
 done
 
-# 从 $@ 中移除所有长参数（--XXX 及其值），避免：
-# 1. getopts 错误解析（bash 3.2 会把 --LANGUAGE 中的 -L 当作短选项 -l）
-# 2. 短参数检测 regex 误匹配（如 --CHOOSE_PROTOCOLS 中的 -c 导致 L=C 被误设）
-# 长参数解析引擎已在上方处理了所有需要的参数，未被识别的 --XXX 应被忽略。
-# 不移除 -f、-l 等短参数。
+# 从 $@ 中移除所有长参数（--XXX 及其值）：避免 bash 3.2 把 --LANGUAGE 的 -L 当成 -l、
+# 以及短参数 regex 被 --CHOOSE_PROTOCOLS 的 -c 误设；-f、-l 等真正的短参数保留。
 _REMAINING_ARGS=()
 _skip_next=false
 for _arg in "$@"; do
@@ -7795,8 +7813,7 @@ while getopts ":AaXxTtDdUuNnVvBbRrF:f:KkLl" OPTNAME; do
           cmd_systemctl status argo &>/dev/null && error " Argo $(text 27) $(text 38) " || info "\n Argo $(text 27) $(text 37)"
         } || {
           cmd_systemctl enable argo
-          sleep 2
-          if cmd_systemctl status argo &>/dev/null; then
+          if wait_service_active argo 15; then
             info "\n Argo $(text 28) $(text 37)"
             grep -qs "^${DAEMON_RUN_PATTERN}.*--url" ${ARGO_DAEMON_FILE} && fetch_tunnel_domain quick && export_list
           else
@@ -7810,8 +7827,7 @@ while getopts ":AaXxTtDdUuNnVvBbRrF:f:KkLl" OPTNAME; do
           cmd_systemctl status xray &>/dev/null && error " Xray $(text 27) $(text 38) " || info "\n Xray $(text 27) $(text 37)"
         } || {
           cmd_systemctl enable xray
-          sleep 2
-          cmd_systemctl status xray &>/dev/null && info "\n Xray $(text 28) $(text 37)" || error " Xray $(text 28) $(text 38) "
+          wait_service_active xray 10 && info "\n Xray $(text 28) $(text 37)" || error " Xray $(text 28) $(text 38) "
         }; exit 0 ;;
     t ) select_language; check_system_info; check_arch; change_argo; exit 0 ;;
     d ) select_language; check_system_info; change_config; exit 0 ;;
