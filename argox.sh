@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # 当前脚本版本号
-VERSION='2.2.2 (2026.12.02)'
+VERSION='2.2.3 (2026.12.10)'
 
 # Github 反代加速代理
 GITHUB_PROXY=('https://ghproxy.lvedong.eu.org/' 'https://accel.cloudflare.nyc.mn/')
@@ -57,8 +57,8 @@ mkdir -p "$TEMP_DIR"
 
 E[0]="Language:\n 1. English (default) \n 2. 简体中文"
 C[0]="${E[0]}"
-E[1]="1. Dynamic Subscription (post-install feature: available via argox -d only after a fresh install with subscription enabled): nginx renders the subscription in real time by request Host, direct node servers follow the access address (IPv4/IPv6/Domain/Tunnel), ideal for multi-IP servers and IPv6 address pools; WS/CDN/Argo nodes stay unchanged. Enable it with argox -d → Enable Subscription → Enable Dynamic Subscription.\n 2. --SUBSCRIBE is a command-line option for install: append it to the install command (or set SUBSCRIBE in -f config). Values: true = enable subscription (default), false = disable, dynamic = enable and turn on Dynamic Subscription right after install. Aliases y/yes/1 and n/no/0 work."
-C[1]="1. 动态订阅（安装后功能：需先完成新安装并开启订阅，再通过 argox -d 添加）：nginx 按请求 Host 实时渲染，直连节点 server 跟随访问地址（IPv4/IPv6/域名/固定隧道），一份订阅适配多 IP 机器与 IPv6 地址池，WS/CDN/Argo 节点保持原地址不变。开启路径：argox -d → 开启订阅 → 开启动态订阅。\n 2. --SUBSCRIBE 是安装时的命令行参数：在安装命令后直接带上即可（-f 配置文件里设 SUBSCRIBE 同效）。取值：true=开启订阅（默认），false=关闭，dynamic=开启订阅并安装后立即开启动态订阅。别名 y/yes/1、n/no/0 亦可用。"
+E[1]="1. Dynamic Subscription (post-install feature: available via argox -d only after a fresh install with subscription enabled): nginx renders the subscription in real time by request Host, direct node servers follow the access address (IPv4/IPv6/Domain/Tunnel), ideal for multi-IP servers and IPv6 address pools; WS/CDN/Argo nodes stay unchanged. Enable it with argox -d → Enable Subscription → Enable Dynamic Subscription.\n 2. --SUBSCRIBE is a command-line option for install: append it to the install command (or set SUBSCRIBE in -f config). Values: true = enable subscription (default), false = disable, dynamic = enable and turn on Dynamic Subscription right after install. Aliases y/yes/1 and n/no/0 work.\n 3. argox -d supports changing the nginx port: the Cloudflare tunnel origin, subscription and WebSocket / XHTTP (HTTP/1.1) nodes follow the new port; try / Json tunnels sync the origin and restart argo automatically, token tunnels prompt the Cloudflare dashboard."
+C[1]="1. 动态订阅（安装后功能：需先完成新安装并开启订阅，再通过 argox -d 添加）：nginx 按请求 Host 实时渲染，直连节点 server 跟随访问地址（IPv4/IPv6/域名/固定隧道），一份订阅适配多 IP 机器与 IPv6 地址池，WS/CDN/Argo 节点保持原地址不变。开启路径：argox -d → 开启订阅 → 开启动态订阅。\n 2. --SUBSCRIBE 是安装时的命令行参数：在安装命令后直接带上即可（-f 配置文件里设 SUBSCRIBE 同效）。取值：true=开启订阅（默认），false=关闭，dynamic=开启订阅并安装后立即开启动态订阅。别名 y/yes/1、n/no/0 亦可用。\n 3. argox -d 支持修改 nginx 端口：Cloudflare 隧道回源、订阅与 WebSocket / XHTTP (HTTP/1.1) 节点随之更新，临时 / Json 隧道自动同步回源并重启 argo，Token 隧道提示在 Cloudflare 面板修改。"
 E[2]="No network interfaces found."
 C[2]="未找到网络接口"
 E[3]="Input errors up to 5 times.The script is aborted."
@@ -459,6 +459,20 @@ E[200]="To uninstall fcgiwrap / spawn-fcgi press [y], they are not uninstalled b
 C[200]="如要卸载 fcgiwrap / spawn-fcgi 请按 [y]，默认不卸载:"
 E[201]="Dynamic subscription was not enabled ({reason}). You can enable it later via argox -d → Enable Dynamic Subscription."
 C[201]="动态订阅未开启（{原因}）。可稍后通过 argox -d → 开启动态订阅 手动开启。"
+E[202]="Nginx port (subscription and Cloudflare tunnel origin)  (current: \${_val})"
+C[202]="Nginx 端口（订阅与 Cloudflare 隧道回源）  (当前: \${_val})"
+E[203]="Enter the new nginx port (current: \${NGINX_PORT}, leave blank to keep):"
+C[203]="请输入新的 Nginx 端口 (当前: \${NGINX_PORT}，留空保持不变):"
+E[204]="Nginx port change preview: \${OLD_PORT} -> \${NEW_PORT}\n The Cloudflare tunnel origin, subscription and WebSocket / XHTTP (HTTP/1.1) nodes will follow the new port."
+C[204]="Nginx 端口变更预览: \${OLD_PORT} -> \${NEW_PORT}\n Cloudflare 隧道回源、订阅以及 WebSocket / XHTTP (HTTP/1.1) 节点将随之更新。"
+E[205]="Nginx port updated to \${NGINX_PORT}; tunnel origin has been synchronized."
+C[205]="Nginx 端口已更新为 \${NGINX_PORT}，隧道回源已同步。"
+E[206]="Token tunnel detected: change the public hostname service port to \${NGINX_PORT} in the Cloudflare dashboard (Zero Trust → Access → Tunnels → Public Hostname) to switch the origin to the new port."
+C[206]="检测到 Token 隧道：请在 Cloudflare 面板（Zero Trust → Access → Tunnels → Public Hostname）把公共主机名的服务端口改为 \${NGINX_PORT}，以切换到新端口回源。"
+E[207]="Nginx failed to reload on the new port; the original nginx port has been restored."
+C[207]="Nginx 在新端口重载失败，已恢复原 Nginx 端口。"
+E[208]="Nginx is not enabled. Enable the subscription or install a WebSocket / XHTTP protocol first."
+C[208]="Nginx 未启用，请先开启订阅或安装 WebSocket / XHTTP 协议。"
 
 # 自定义字体彩色，read 函数
 warning() { echo -e "\033[31m\033[01m$*\033[0m"; }         # 红色
@@ -2179,20 +2193,37 @@ input_start_port() {
 
 # 输入 Nginx 端口
 input_nginx_port() {
+  # $1 当前端口（-d 修改场景传入）：留空=保持该端口不变；不传则为安装场景，留空取默认端口
+  local CURRENT="${1:-}"
   local PORT_ERROR_TIME=6
   grep -q 'noninteractive_install' <<< "$NONINTERACTIVE_INSTALL" && NGINX_PORT=${NGINX_PORT:-"$NGINX_PORT_DEFAULT"}
+  # 修改场景：忽略调用方预设值强制走提示，默认值与留空返回值均为当前端口
+  if [ -n "$CURRENT" ]; then
+    unset NGINX_PORT
+    NGINX_PORT_DEFAULT="$CURRENT"
+  fi
+  local PROMPT_TEXT
+  if [ -n "$CURRENT" ]; then
+    PROMPT_TEXT=$(NGINX_PORT="$CURRENT"; text 203)
+  else
+    PROMPT_TEXT="$(text 68)"
+  fi
   while true; do
     [ "$PORT_ERROR_TIME" -lt 6 ] && unset NGINX_PORT
     (( PORT_ERROR_TIME-- )) || true
     if [ "$PORT_ERROR_TIME" = 0 ]; then
       error "\n $(text 3) \n"
     else
-      [ -z "$NGINX_PORT" ] && reading "\n $(text 68) " NGINX_PORT
+      [ -z "$NGINX_PORT" ] && reading "\n $PROMPT_TEXT " NGINX_PORT
     fi
+    NGINX_PORT=$(sed 's/[[:space:]]//g' <<< "$NGINX_PORT")
     NGINX_PORT=${NGINX_PORT:-"$NGINX_PORT_DEFAULT"}
     if [[ "$NGINX_PORT" =~ ^[1-9][0-9]{1,4}$ && "$NGINX_PORT" -ge "$MIN_PORT" && "$NGINX_PORT" -le "$MAX_PORT" ]]; then
+      [ "$NGINX_PORT" = "$CURRENT" ] && break
       refresh_port_snapshot
       is_port_in_use "$NGINX_PORT" && warning "\n $(text 61) $NGINX_PORT \n" || break
+    else
+      warning " $(text 123) "
     fi
   done
 }
@@ -2380,7 +2411,7 @@ fetch_tunnel_domain() {
     local _CONFIG_JSON
     _CONFIG_JSON=$(wget -qO- "http://${_METRICS_ADDR}/config" 2>/dev/null)
     [ -z "$_CONFIG_JSON" ] && return 1
-    [ -z "$NGINX_PORT" ] && [ -s "$WORK_DIR/nginx.conf" ] && NGINX_PORT=$(awk '/listen[[:space:]]/{gsub(/;/,""); print $2; exit}' "$WORK_DIR/nginx.conf")
+    [ -z "$NGINX_PORT" ] && NGINX_PORT=$(nginx_listen_port)
     ARGO_DOMAIN=$($WORK_DIR/jq -r --arg port "$NGINX_PORT" '.config.ingress[] | select(.service == ("http://localhost:" + $port)) | .hostname ' <<< "$_CONFIG_JSON")
     return 0
   else
@@ -2781,7 +2812,7 @@ sync_service_firewall_rules() {
       esac
     done < <($WORK_DIR/jq -r '.inbounds[] | [.tag, .port] | @tsv' "$WORK_DIR/inbound.json" 2>/dev/null)
     if [ "$HAS_NGINX" = true ]; then
-      NGINX_PORT_NOW=$(awk '/listen[[:space:]]+[0-9]+[[:space:]]*;/{gsub(/;/, "", $2); print $2; exit}' "$WORK_DIR/nginx.conf")
+      NGINX_PORT_NOW=$(nginx_listen_port)
       append_unique_port EXPOSED_TCP_PORTS "$NGINX_PORT_NOW"
     fi
   fi
@@ -3142,6 +3173,24 @@ nginx_pid() {
 }
 
 # 同步脚本 nginx（状态收敛）：nginx.conf 存在则已在跑就 reload、没跑就启动；不存在则停掉残留实例
+# 读取 nginx.conf 的 IPv4 监听端口（ipv6 行 listen [::]:PORT 天然不匹配该 pattern）
+nginx_listen_port() {
+  local CONF="${1:-$WORK_DIR/nginx.conf}"
+  [ -s "$CONF" ] && awk '/listen[[:space:]]+[0-9]+[[:space:]]*;/{gsub(/;/, "", $2); print $2; exit}' "$CONF"
+}
+
+# 探测 argo 守护文件的隧道类型：Try（临时 --url）/ Json（tunnel.yml）/ Token（--token）
+argo_tunnel_type() {
+  [ -s "${ARGO_DAEMON_FILE}" ] || return 1
+  if grep -qe '--url' "${ARGO_DAEMON_FILE}" 2>/dev/null; then
+    echo Try
+  elif grep -qe '--config' "${ARGO_DAEMON_FILE}" 2>/dev/null; then
+    echo Json
+  else
+    echo Token
+  fi
+}
+
 nginx_sync() {
   [ -s $WORK_DIR/nginx.conf ] || { nginx_stop; return; }
   if [ "$IS_DYNAMIC_SUB" = 'is_dynamic_sub' ]; then
@@ -3536,7 +3585,7 @@ json_nginx() {
   fi
   if [ -z "$NGINX_PORT" ]; then
     if [ -s $WORK_DIR/nginx.conf ]; then
-      NGINX_PORT=$(awk '/listen/{print $2; exit}' $WORK_DIR/nginx.conf | tr -d ';')
+      NGINX_PORT=$(nginx_listen_port)
     fi
     NGINX_PORT=${NGINX_PORT:-"$NGINX_PORT_DEFAULT"}
   fi
@@ -3699,7 +3748,7 @@ json_argo() {
   [ -z "$ARGO_DOMAIN" ] && [ -s "$WORK_DIR/list" ] && ARGO_DOMAIN=$(grep -m1 '^vless.*host=.*' "$WORK_DIR/list" | sed 's@.*host=\([^&]*\).*@@')
   [ -z "$ARGO_DOMAIN" ] && return 1
 
-  [ -z "$NGINX_PORT" ] && [ -s "$WORK_DIR/nginx.conf" ] && NGINX_PORT=$(awk '/listen[[:space:]]/{gsub(/;/, "", $2); print $2; exit}' "$WORK_DIR/nginx.conf")
+  [ -z "$NGINX_PORT" ] && NGINX_PORT=$(nginx_listen_port)
   NGINX_PORT="${NGINX_PORT:-$NGINX_PORT_DEFAULT}"
 
   cat > $WORK_DIR/tunnel.yml << EOF
@@ -5798,9 +5847,9 @@ change_protocols() {
   if printf '%s
 ' "${REINSTALL_TAGS[@]}" | grep -qx 'xhttp-h1.1-cdn'; then
     if [ -z "$_XHTTP_TLS_SERVER_NAME" ]; then
-      case $(grep "${DAEMON_RUN_PATTERN}" ${ARGO_DAEMON_FILE} 2>/dev/null) in
-        *--config* ) fetch_tunnel_domain config >/dev/null 2>&1 || true ;;
-        *--token* ) fetch_tunnel_domain config >/dev/null 2>&1 || true ;;
+      case "$(argo_tunnel_type)" in
+        Json ) fetch_tunnel_domain config >/dev/null 2>&1 || true ;;
+        Token ) fetch_tunnel_domain config >/dev/null 2>&1 || true ;;
         * ) fetch_tunnel_domain quick >/dev/null 2>&1 || true ;;
       esac
       _XHTTP_TLS_SERVER_NAME="$ARGO_DOMAIN"
@@ -5984,17 +6033,8 @@ change_argo() {
   check_install
   [[ ${STATUS[0]} = "$(text 26)" ]] && error " $(text 39) "
 
-  case $(grep "${DAEMON_RUN_PATTERN}" ${ARGO_DAEMON_FILE}) in
-    *--config* )
-      ARGO_TYPE='Json'
-      ;;
-    *--token* )
-      ARGO_TYPE='Token'
-      ;;
-    * )
-      ARGO_TYPE='Try'
-      cmd_systemctl enable argo && wait_service_active argo 15 && fetch_tunnel_domain quick
-  esac
+  ARGO_TYPE=$(argo_tunnel_type)
+  [ "$ARGO_TYPE" = 'Try' ] && { cmd_systemctl enable argo && wait_service_active argo 15 && fetch_tunnel_domain quick; }
 
   # 若 Try 隧道且已安装 xhttp-h1.1-cdn，在类型后附加提示
   local ARGO_TYPE="$ARGO_TYPE"
@@ -6003,7 +6043,7 @@ change_argo() {
   fi
 
   # 获取当前隧道域名用于显示（Json/Token 走 /config，Try 已在上方获取）
-  [ -z "$NGINX_PORT" ] && [ -s "$WORK_DIR/nginx.conf" ] && NGINX_PORT=$(awk '/listen[[:space:]]/{gsub(/;/,""); print $2; exit}' "$WORK_DIR/nginx.conf")
+  [ -z "$NGINX_PORT" ] && NGINX_PORT=$(nginx_listen_port)
   [ -z "$ARGO_DOMAIN" ] && { [[ "$ARGO_TYPE" =~ ^Try ]] && fetch_tunnel_domain quick || fetch_tunnel_domain config; }
   hint "\n $(text 40) \n"
   unset ARGO_DOMAIN
@@ -6670,6 +6710,58 @@ change_warp_account_apply() {
 
 # ===================== 更换 WARP 账户 END =====================
 
+# 更换 Nginx 端口：联动 nginx.conf / cloudflared 隧道回源 / 订阅 / 防火墙，按需重启 argo 并输出节点信息
+change_nginx_port() {
+  [ -s "$WORK_DIR/nginx.conf" ] || { warning " $(text 208) "; return; }
+  local OLD_PORT='' NEW_PORT='' NGINX_PORT_CONFIRM=''
+  OLD_PORT=$(nginx_listen_port)
+  # 复用安装期同款输入校验：传当前端口时留空=保持不变，结果写回 NGINX_PORT
+  input_nginx_port "$OLD_PORT"
+  NEW_PORT="$NGINX_PORT"
+  [ "$NGINX_PORT" = "$OLD_PORT" ] && { info " $(text 161) "; return; }
+
+  hint "\n $(text 204) \n"
+  reading " $(text 164) " NGINX_PORT_CONFIRM
+  [ "${NGINX_PORT_CONFIRM,,}" = 'y' ] || { info " $(text 161) "; return; }
+
+  fetch_nodes_value
+  json_nginx
+  # 新端口重载失败（端口被抢占用尽等）时回滚旧端口，保持 nginx 与隧道回源一致，不做半吊子状态
+  if ! nginx_sync; then
+    NGINX_PORT="$OLD_PORT"
+    json_nginx
+    nginx_sync || true
+    warning "\n $(text 207) \n"
+    return
+  fi
+
+  # cloudflared 隧道回源按类型分流：临时隧道改 --url 并重启；Json/API 改 tunnel.yml 并重启；Token 只提示
+  if [ -s "${ARGO_DAEMON_FILE}" ]; then
+    case "$(argo_tunnel_type)" in
+      Try )
+        sed -i "s@--url http://localhost:[0-9]*@--url http://localhost:${NGINX_PORT}@g" "${ARGO_DAEMON_FILE}"
+        cmd_systemctl restart argo
+        wait_service_active argo 15
+        # 临时隧道域名随进程变化，重启后必须重新获取
+        fetch_tunnel_domain quick
+        ;;
+      Json )
+        [ -s "${WORK_DIR}/tunnel.yml" ] && sed -i "s@service: http://localhost:[0-9]*@service: http://localhost:${NGINX_PORT}@g" "${WORK_DIR}/tunnel.yml"
+        cmd_systemctl restart argo
+        wait_service_active argo 15
+        ;;
+      * )
+        warning "\n $(text 206) \n"
+        ;;
+    esac
+  fi
+
+  # 防火墙端口从 nginx.conf 现读，自动放行新端口并回收旧端口
+  sync_firewall_rules
+  info "\n $(text 205) \n"
+  export_list
+}
+
 change_config() {
   [ ! -d "${WORK_DIR}" ] && error " $(text 70) "
 
@@ -6683,6 +6775,12 @@ change_config() {
   if [ -n "$PORTS_NOW" ]; then
     MENU_IDX+=(119) && MENU_KEY+=(ports) && MENU_VAL+=("$(format_ports_display ${PORTS_NOW})")
   fi
+
+  # Nginx 端口（订阅与 Argo 隧道回源），仅 nginx 已启用时显示
+  [ -s "$WORK_DIR/nginx.conf" ] && {
+    local NGINX_PORT_NOW=$(nginx_listen_port)
+    [ -n "$NGINX_PORT_NOW" ] && MENU_IDX+=(202) && MENU_KEY+=(nginxport) && MENU_VAL+=("$NGINX_PORT_NOW")
+  }
   [ -n "$NODE_NAME" ] && MENU_IDX+=(109) && MENU_KEY+=(name) && MENU_VAL+=("$NODE_NAME")
   [ -n "$UUID" ] && MENU_IDX+=(110) && MENU_KEY+=(uuid) && MENU_VAL+=("$UUID")
   [ -n "$SERVER_IP" ] && MENU_IDX+=(111) && MENU_KEY+=(serverip) && MENU_VAL+=("$SERVER_IP")
@@ -6762,6 +6860,9 @@ change_config() {
   # 特殊操作路由（不走通用 reading/sed 替换）
   if [ "$KEY" = "ports" ]; then
     change_port_mode
+    return
+  elif [ "$KEY" = "nginxport" ]; then
+    change_nginx_port
     return
   elif [ "$KEY" = "hy2bw" ]; then
     # 修改 Hysteria2 带宽 - 内联实现

@@ -26,6 +26,8 @@
 
 * * *
 ## 更新信息
+2026.12.10 v2.2.3 1. 支持 -d 修改 nginx 端口：Cloudflare 隧道回源、订阅与 WebSocket / XHTTP (HTTP/1.1) 节点随之更新，临时 / Json 隧道自动同步回源并重启 argo，Token 隧道提示在 Cloudflare 面板修改
+
 2026.11.18 v2.2.2 1. 新增动态订阅（按请求 Host 实时渲染）：安装后功能，需先完成新安装并开启订阅，再通过 `argox -d` 添加；直连节点 server 跟随访问地址（IPv4/IPv6/域名/固定隧道），适配多 IP 机器与 IPv6 地址池，WS/CDN/Argo 节点保持原地址不变；独立开关，关闭后普通订阅照常可用; 2. 新增 `--SUBSCRIBE` 安装传参（三值：`true`=开启订阅（默认）、`false`=关闭、`dynamic`=开启订阅并安装后立即开启动态订阅），`-f` 配置文件中 `SUBSCRIBE` 同效
 
 2026.10.31 v2.2.1 Hysteria2 流量不再使用 WARP 出站，存量 Hysteria2 专属 WARP 路由自动清理；Hysteria2 Realm 功能保持不变
@@ -446,7 +448,7 @@ bash <(wget -qO- https://raw.githubusercontent.com/fscarmen/argox/main/argox.sh)
 ### 感谢 vps.town 对本项目的支持和赞助
 
 <a href="https://vps.town" align="left">
-  <img src="https://vps.town/static/images/sponsor.png" alt="Sponsor" width="30%">
+  <img src="https://vps.town/logo.png" alt="Sponsor" width="4%">
 </a>
 
 体验 VPS.Town 的速度、稳定性和安全性一体化云计算解决方案 - 专为推动您的业务创新而设计。

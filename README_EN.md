@@ -27,6 +27,8 @@
 * * *
 
 ## Update Information
+2026.12.10 v2.2.3 1. Support changing the nginx port in `argox -d`: the Cloudflare tunnel origin, subscription and WebSocket / XHTTP (HTTP/1.1) nodes follow the new port; try / Json tunnels sync the origin and restart argo automatically, token tunnels prompt the Cloudflare dashboard
+
 2026.11.18 v2.2.2 1. Add dynamic subscription (render subscription by request Host): a post-install feature, available via `argox -d` only after a fresh install with subscription enabled. Direct node servers follow the access address (IPv4/IPv6/Domain/Tunnel), supporting multi-IP servers and IPv6 address pools; WS/CDN/Argo nodes stay unchanged. Independent toggle; disabling it keeps the normal subscription available; 2. Add `--SUBSCRIBE` install option (three values: `true`=enable subscription (default), `false`=disable, `dynamic`=enable and turn on Dynamic Subscription right after install); `SUBSCRIBE` in `-f` config works the same
 
 2026.10.31 v2.2.1 Hysteria2 traffic no longer uses the WARP outbound. Existing Hysteria2-specific WARP routes are cleaned up automatically, while Hysteria2 Realm remains available
@@ -443,7 +445,7 @@ Detailed tutorial: [Synology Suite: Chinese Tutorial for Cloudflare Tunnel Penet
 ### Supported and Sponsored by vps.town
 
 <a href="https://vps.town" align="left">
-  <img src="https://vps.town/static/images/sponsor.png" alt="Sponsor" width="30%">
+  <img src="https://vps.town/logo.png" alt="Sponsor" width="4%">
 </a>
 
 Experience the speed, stability, and security of VPS.Town's all-in-one cloud solutions - designed to fuel your business innovation.
