@@ -26,6 +26,8 @@
 
 * * *
 ## 更新信息
+2026.12.23 v2.2.4 临时隧道域名守护：临时隧道（trycloudflare.com）在 argo 守护内嵌 watch，cloudflared 重启导致域名变化后 30 秒内自动刷新订阅（argox -n），无需手动干预；watch 跟随 argo 服务开停，切换到 Token/Json 隧道后自动移除；旧版本使用临时隧道的用户需重装以获得该功能
+
 2026.12.10 v2.2.3 1. 支持 -d 修改 nginx 端口：Cloudflare 隧道回源、订阅与 WebSocket / XHTTP (HTTP/1.1) 节点随之更新，临时 / Json 隧道自动同步回源并重启 argo，Token 隧道提示在 Cloudflare 面板修改
 
 2026.11.18 v2.2.2 1. 新增动态订阅（按请求 Host 实时渲染）：安装后功能，需先完成新安装并开启订阅，再通过 `argox -d` 添加；直连节点 server 跟随访问地址（IPv4/IPv6/域名/固定隧道），适配多 IP 机器与 IPv6 地址池，WS/CDN/Argo 节点保持原地址不变；独立开关，关闭后普通订阅照常可用; 2. 新增 `--SUBSCRIBE` 安装传参（三值：`true`=开启订阅（默认）、`false`=关闭、`dynamic`=开启订阅并安装后立即开启动态订阅），`-f` 配置文件中 `SUBSCRIBE` 同效
@@ -428,6 +430,7 @@ bash <(wget -qO- https://raw.githubusercontent.com/fscarmen/argox/main/argox.sh)
 │   ├── cert.pem              # 证书文件
 │   └── private.key           # 私钥文件
 ├── cloudflared               # argo tunnel 主程序
+├── argo-watch.sh             # 临时隧道域名守护脚本（临时隧道安装时生成）
 ├── custom                    # 用户自定义持久化配置文件（serverIp / cdn / language 等）
 ├── geoip.dat                 # 用于根据 IP 地址来进行地理位置策略或访问控制
 ├── geosite.dat               # 用于基于域名或网站分类来进行访问控制、内容过滤或安全策略

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # 当前脚本版本号
-VERSION='2.2.3 (2026.12.10)'
+VERSION='2.2.4 (2026.12.23)'
 
 # Github 反代加速代理
 GITHUB_PROXY=('https://ghproxy.lvedong.eu.org/' 'https://accel.cloudflare.nyc.mn/')
@@ -26,7 +26,7 @@ SERVICE_FIREWALL_STATE_FILE="${FIREWALL_STATE_DIR}/service_ports.list"
 TLS_SERVER='addons.mozilla.org'
 START_PORT_DEFAULT='30000'  # WS/XHTTP 内部端口起始值，各协议在此基础上顺数
 NGINX_PORT_DEFAULT='8080'   # Nginx 默认端口，可交互修改
-CDN_DOMAIN=("openai.com" "staticdelivery.nexusmods.com" "www.shopify.com" "cdn.204910.best" "xin.usfox.qzz.io" "saas.sin.fan" "nrt.xxxxxxxx.nyc.mn" "cf.877771.xyz" "nrtcfdns.zone.id" "cloudflare-ip.mofashi.ltd")
+CDN_DOMAIN=("openai.com" "staticdelivery.nexusmods.com" "www.shopify.com" "cdn.204910.best" "xin.usfox.qzz.io" "saas.sin.fan" "nrt.xxxxxxxx.nyc.mn" "cf.877771.xyz" "nrtcfdns.zone.id" "cloudflare-ip.mofashi.ltd" "cfyx.aliyun.20237737.xyz")
 SUBSCRIBE_TEMPLATE="https://raw.githubusercontent.com/fscarmen/client_template/main"
 IP_API_NODES=('https://ip.cloudflare.now.cc' 'https://ip.cloudflare.nyc.mn')
 IS_SUB=${IS_SUB:-'no_sub'}  # IS_SUB:  根据菜单选项设置 (is_sub / no_sub)
@@ -57,8 +57,8 @@ mkdir -p "$TEMP_DIR"
 
 E[0]="Language:\n 1. English (default) \n 2. 简体中文"
 C[0]="${E[0]}"
-E[1]="1. Dynamic Subscription (post-install feature: available via argox -d only after a fresh install with subscription enabled): nginx renders the subscription in real time by request Host, direct node servers follow the access address (IPv4/IPv6/Domain/Tunnel), ideal for multi-IP servers and IPv6 address pools; WS/CDN/Argo nodes stay unchanged. Enable it with argox -d → Enable Subscription → Enable Dynamic Subscription.\n 2. --SUBSCRIBE is a command-line option for install: append it to the install command (or set SUBSCRIBE in -f config). Values: true = enable subscription (default), false = disable, dynamic = enable and turn on Dynamic Subscription right after install. Aliases y/yes/1 and n/no/0 work.\n 3. argox -d supports changing the nginx port: the Cloudflare tunnel origin, subscription and WebSocket / XHTTP (HTTP/1.1) nodes follow the new port; try / Json tunnels sync the origin and restart argo automatically, token tunnels prompt the Cloudflare dashboard."
-C[1]="1. 动态订阅（安装后功能：需先完成新安装并开启订阅，再通过 argox -d 添加）：nginx 按请求 Host 实时渲染，直连节点 server 跟随访问地址（IPv4/IPv6/域名/固定隧道），一份订阅适配多 IP 机器与 IPv6 地址池，WS/CDN/Argo 节点保持原地址不变。开启路径：argox -d → 开启订阅 → 开启动态订阅。\n 2. --SUBSCRIBE 是安装时的命令行参数：在安装命令后直接带上即可（-f 配置文件里设 SUBSCRIBE 同效）。取值：true=开启订阅（默认），false=关闭，dynamic=开启订阅并安装后立即开启动态订阅。别名 y/yes/1、n/no/0 亦可用。\n 3. argox -d 支持修改 nginx 端口：Cloudflare 隧道回源、订阅与 WebSocket / XHTTP (HTTP/1.1) 节点随之更新，临时 / Json 隧道自动同步回源并重启 argo，Token 隧道提示在 Cloudflare 面板修改。"
+E[1]="1. Quick tunnel domain watcher: for ad-hoc (trycloudflare.com) tunnels, the argo daemon now runs a built-in watcher that detects the domain change after a cloudflared restart and refreshes the subscription automatically (argox -n) within 30s, no manual action needed; the watcher lifecycle follows the argo service and is removed when switching to token/Json tunnels; existing installs using a quick tunnel need a reinstall to get this feature.\n 2. Dynamic Subscription (post-install feature: available via argox -d only after a fresh install with subscription enabled): nginx renders the subscription in real time by request Host, direct node servers follow the access address (IPv4/IPv6/Domain/Tunnel), ideal for multi-IP servers and IPv6 address pools; WS/CDN/Argo nodes stay unchanged. Enable it with argox -d → Enable Subscription → Enable Dynamic Subscription.\n 3. --SUBSCRIBE is a command-line option for install: append it to the install command (or set SUBSCRIBE in -f config). Values: true = enable subscription (default), false = disable, dynamic = enable and turn on Dynamic Subscription right after install. Aliases y/yes/1 and n/no/0 work.\n 4. argox -d supports changing the nginx port: the Cloudflare tunnel origin, subscription and WebSocket / XHTTP (HTTP/1.1) nodes follow the new port; try / Json tunnels sync the origin and restart argo automatically, token tunnels prompt the Cloudflare dashboard."
+C[1]="1. 临时隧道域名守护：临时隧道（trycloudflare.com）在 argo 守护内嵌 watch，cloudflared 重启导致域名变化后 30 秒内自动刷新订阅（argox -n），无需手动干预；watch 跟随 argo 服务开停，切换到 Token/Json 隧道后自动移除；旧版本使用临时隧道的用户需重装以获得该功能。\n 2. 动态订阅（安装后功能：需先完成新安装并开启订阅，再通过 argox -d 添加）：nginx 按请求 Host 实时渲染，直连节点 server 跟随访问地址（IPv4/IPv6/域名/固定隧道），一份订阅适配多 IP 机器与 IPv6 地址池，WS/CDN/Argo 节点保持原地址不变。开启路径：argox -d → 开启订阅 → 开启动态订阅。\n 3. --SUBSCRIBE 是安装时的命令行参数：在安装命令后直接带上即可（-f 配置文件里设 SUBSCRIBE 同效）。取值：true=开启订阅（默认），false=关闭，dynamic=开启订阅并安装后立即开启动态订阅。别名 y/yes/1、n/no/0 亦可用。\n 4. argox -d 支持修改 nginx 端口：Cloudflare 隧道回源、订阅与 WebSocket / XHTTP (HTTP/1.1) 节点随之更新，临时 / Json 隧道自动同步回源并重启 argo，Token 隧道提示在 Cloudflare 面板修改。"
 E[2]="No network interfaces found."
 C[2]="未找到网络接口"
 E[3]="Input errors up to 5 times.The script is aborted."
@@ -771,6 +771,94 @@ _should_use_supervise_daemon() {
   echo no
 }
 
+# 按隧道类型注入/移除临时隧道域名 watch（--url 注入，固定隧道移除并清残留）；PID 变 = 域名变，
+# 运行期纯本地比对零网络；首轮比对 list 基准防重启后漏刷；OpenRC stop() 重建保留 force-kill
+argo_watch_sync() {
+  [ -s "${ARGO_DAEMON_FILE}" ] || return 0
+  local HAS_URL=0
+  grep -qs -- '--url' "${ARGO_DAEMON_FILE}" && HAS_URL=1
+  if [ "$HAS_URL" = 1 ]; then
+  cat > ${WORK_DIR}/argo-watch.sh << EOF
+#!/bin/sh
+# Argo quick tunnel domain watch (auto-generated by argox, do not edit)
+
+WORK_DIR='${WORK_DIR}'
+REFRESH_CMD='/usr/bin/argox -n'
+
+run_watch() {
+  while :; do
+    sleep 30
+    PID=\$(ps -eo pid,args | awk -v d="\$WORK_DIR" '\$0 ~ d"/cloudflared" && \$0 ~ /--url/ {print \$1; exit}')
+    if [ -z "\$INITED" ]; then
+      # 首轮：比对 list 基准与实时域名，不同则 -n
+      INITED=1; PREV_PID=\$PID
+      if [ -n "\$PID" ]; then
+        ADDR=\$(ss -nltp 2>/dev/null | awk -v p="\$PID" '\$0 ~ "pid="p"," {print \$4; exit}')
+        ADDR=\$(printf '%s' "\$ADDR" | sed 's/^\\*:/127.0.0.1:/; s/^0\\.0\\.0\\.0:/127.0.0.1:/; s/^\\[::\\]:/127.0.0.1:/; s/^\\[::1\\]:/127.0.0.1:/')
+        CUR=\$(wget -T 3 -t 1 -qO- "http://\$ADDR/quicktunnel" 2>/dev/null | awk -F '"' '{print \$4}')
+        LIST_D=\$(grep -o '[a-zA-Z0-9-]*\\.trycloudflare\\.com' \${WORK_DIR}/list 2>/dev/null | head -n 1)
+        [ -n "\$LIST_D" ] && [ -n "\$CUR" ] && [ "\$LIST_D" != "\$CUR" ] && \$REFRESH_CMD >/dev/null 2>&1 </dev/null
+      fi
+    elif [ -n "\$PID" ] && [ "\$PID" != "\$PREV_PID" ]; then
+      # 换 PID：新域名已就绪，刷新一次
+      PREV_PID=\$PID
+      \$REFRESH_CMD >/dev/null 2>&1 </dev/null
+    elif [ -z "\$PID" ] && [ -n "\$PREV_PID" ]; then
+      # 进程死亡：清基准，等新 PID 触发
+      PREV_PID=''
+    fi
+  done
+}
+
+# systemd 后台派生后即退随 cgroup 回收；OpenRC 由 start_post 后台化写 pidfile
+case "\$1" in
+  systemd ) run_watch >/dev/null 2>&1 </dev/null & ;;
+  * ) run_watch ;;
+esac
+EOF
+  chmod +x ${WORK_DIR}/argo-watch.sh
+  fi
+  if [ "$SYSTEM" = 'Alpine' ]; then
+    # 先移除旧注入段（start_post 与 stop 的闭合区间）
+    sed -i '/^start_post()/,/^}/d; /^stop()/,/^}/d' "${ARGO_DAEMON_FILE}"
+    if [ "$HAS_URL" = 1 ]; then
+      cat >> "${ARGO_DAEMON_FILE}" << EOF
+
+start_post() {
+    /bin/sh ${WORK_DIR}/argo-watch.sh openrc >/dev/null 2>&1 &
+    echo \$! > /run/argo-watch.pid
+}
+EOF
+    fi
+    # stop() 始终重建：与 write_argo_daemon 模板一致（force-kill 兜底），临时隧道额外清 watch pidfile
+    cat >> "${ARGO_DAEMON_FILE}" << EOF
+
+stop() {
+    ebegin "Stopping \${RC_SVCNAME}"
+    start-stop-daemon --stop --quiet --pidfile "\$pidfile" --retry 5
+    local CF_PIDS
+    CF_PIDS="\$(ps -eo pid,args | awk '\$0~/\/etc\/argox\/cloudflared/{print \$1}')"
+    if [ -n "\$CF_PIDS" ]; then
+        einfo "Force killing cloudflared: \$CF_PIDS"
+        kill -9 \$CF_PIDS 2>/dev/null
+    fi
+    rm -f "\$pidfile"
+EOF
+    [ "$HAS_URL" = 1 ] && printf '%s\n' '    start-stop-daemon --stop --quiet --pidfile /run/argo-watch.pid 2>/dev/null' '    rm -f /run/argo-watch.pid' >> "${ARGO_DAEMON_FILE}"
+    printf '%s\n' '    eend 0' '    return 0' '}' >> "${ARGO_DAEMON_FILE}"
+  else
+    sed -i '/^ExecStartPost=/d' "${ARGO_DAEMON_FILE}"
+    [ "$HAS_URL" = 1 ] && sed -i "/^ExecStart=/a ExecStartPost=/bin/sh ${WORK_DIR}/argo-watch.sh systemd" "${ARGO_DAEMON_FILE}"
+    systemctl daemon-reload
+  fi
+  # 固定隧道时清残留 watch 进程与脚本（sync 可能在服务运行中被调用，删行杀不到已启动的进程）
+  if [ "$HAS_URL" != 1 ]; then
+    local WATCH_PID=$(ps -eo pid,args | awk -v f="${WORK_DIR}/argo-watch.sh" '$0 ~ f && $0 !~ /awk/ {print $1}')
+    [ -n "$WATCH_PID" ] && kill $WATCH_PID 2>/dev/null
+    rm -f /run/argo-watch.pid ${WORK_DIR}/argo-watch.sh
+  fi
+}
+
 # 写入 Argo / cloudflared 守护进程文件（Alpine OpenRC 与 systemd 各一份模板）
 # 依赖调用方作用域变量: $SYSTEM $WORK_DIR $ARGO_RUNS $ARGO_DAEMON_FILE
 write_argo_daemon() {
@@ -850,6 +938,8 @@ RestartSec=5s
 WantedBy=multi-user.target"
     echo "$ARGO_SERVER" > ${ARGO_DAEMON_FILE}
   fi
+  # 模板只含主进程；生成后按实际启动参数（是否 --url）注入或移除临时隧道域名 watch
+  argo_watch_sync
 }
 
 # 写入 Xray 守护进程文件（OpenRC 用 start_pre 拉起 nginx，systemd 按 $INSTALL_NGINX 写 ExecStartPre）
@@ -1954,7 +2044,7 @@ xray_variable() {
       if ! grep -q 'noninteractive_install' <<< "$NONINTERACTIVE_INSTALL"; then
         echo ""
         for c in "${!CDN_DOMAIN[@]}"; do
-          hint " $((c+1)). ${CDN_DOMAIN[c]} "
+          hint " $(printf '%2d.' $(( c+1 ))) ${CDN_DOMAIN[c]} "
         done
         reading "\n $(text 42) " CUSTOM_CDN
       fi
@@ -3743,9 +3833,13 @@ json_argo() {
 ' < "$WORK_DIR/tunnel.json")
   [ ! -s "$WORK_DIR/tunnel.json" ] && [ -n "$ARGO_JSON" ] && echo "$ARGO_JSON" > "$WORK_DIR/tunnel.json"
 
+  # 本地优先：tunnel.yml → custom argoDomain → list；trycloudflare 临时域名是旧隧道残留，直接丢弃
   [ -z "$ARGO_DOMAIN" ] && [ -s "$WORK_DIR/tunnel.yml" ] && ARGO_DOMAIN=$(awk '/^[[:space:]]*- hostname:/{print $3; exit}' "$WORK_DIR/tunnel.yml" 2>/dev/null)
+  [ -z "$ARGO_DOMAIN" ] && ARGO_DOMAIN=$(awk -F= '/^argoDomain=/{print $2; exit}' "$CUSTOM_FILE" 2>/dev/null)
+  [ -z "$ARGO_DOMAIN" ] && [ -s "$WORK_DIR/list" ] && ARGO_DOMAIN=$(grep -m1 '^vless.*host=.*' "$WORK_DIR/list" | sed 's@.*host=\([^&]*\).*@\1@g')
+  [[ "$ARGO_DOMAIN" =~ trycloudflare\.com$ ]] && ARGO_DOMAIN=''
+  # 本地全空才探测 /config
   [ -z "$ARGO_DOMAIN" ] && fetch_tunnel_domain config >/dev/null 2>&1 || true
-  [ -z "$ARGO_DOMAIN" ] && [ -s "$WORK_DIR/list" ] && ARGO_DOMAIN=$(grep -m1 '^vless.*host=.*' "$WORK_DIR/list" | sed 's@.*host=\([^&]*\).*@@')
   [ -z "$ARGO_DOMAIN" ] && return 1
 
   [ -z "$NGINX_PORT" ] && NGINX_PORT=$(nginx_listen_port)
@@ -3997,69 +4091,9 @@ install_argox() {
       ARGO_RUNS="$WORK_DIR/cloudflared tunnel --edge-ip-version auto --protocol http2 --no-autoupdate --url http://localhost:${NGINX_PORT}"
     fi
 
-    if [ "$SYSTEM" = 'Alpine' ]; then
-      local COMMAND=${ARGO_RUNS%% --*}
-      local ARGS=${ARGO_RUNS#$COMMAND }
-
-      cat > ${ARGO_DAEMON_FILE} << EOF
-#!/sbin/openrc-run
-
-name="argo"
-description="Cloudflare Tunnel"
-
-command="${COMMAND}"
-command_args="${ARGS}"
-
-pidfile="/run/\${RC_SVCNAME}.pid"
-command_background="yes"
-
-output_log="${WORK_DIR}/argo.log"
-error_log="${WORK_DIR}/argo.log"
-
-depend() {
-    need net
-    after firewall
-}
-
-start_pre() {
-    mkdir -p ${WORK_DIR} /run
-    rm -f "\$pidfile"
-}
-
-stop() {
-    ebegin "Stopping \${RC_SVCNAME}"
-    start-stop-daemon --stop --quiet --pidfile "\$pidfile" --retry 5
-    local CF_PIDS
-    CF_PIDS="\$(ps -eo pid,args | awk '\$0~/\/etc\/argox\/cloudflared/{print \$1}')"
-    if [ -n "\$CF_PIDS" ]; then
-        einfo "Force killing cloudflared: \$CF_PIDS"
-        kill -9 \$CF_PIDS 2>/dev/null
-    fi
-    rm -f "\$pidfile"
-    eend 0
-    return 0
-}
-EOF
-      chmod +x ${ARGO_DAEMON_FILE}
-    else
-      local ARGO_SERVER="[Unit]
-Description=Cloudflare Tunnel
-After=network.target
-
-[Service]
-Type=simple
-NoNewPrivileges=yes
-TimeoutStartSec=0"
-      ARGO_SERVER+="
-ExecStart=$ARGO_RUNS
-Restart=on-failure
-RestartSec=5s
-
-[Install]
-WantedBy=multi-user.target"
-
-      echo "$ARGO_SERVER" > ${ARGO_DAEMON_FILE}
-    fi
+    # 守护文件统一走 write_argo_daemon（含 supervise-daemon 分支与临时隧道 watch 注入），
+    # 消除与 L776 函数的双份手写模板漂移
+    write_argo_daemon
   else
     # 没有 Argo 需要的协议，清理已存在的二进制和守护进程
     rm -f $WORK_DIR/cloudflared
@@ -5014,12 +5048,18 @@ export_list() {
     [ "$SUB_MODE" = 'dynamic_template' ] || fetch_tunnel_domain quick || true
   else
     [ "$SUB_MODE" = 'dynamic_template' ] || fetch_tunnel_domain config >/dev/null 2>&1 || true
+    # 回退顺序：tunnel.yml hostname → custom 持久化的 argoDomain → list（本地文件优先，fetch_tunnel_domain config 仅在分支进入时调用一次）
     [ -z "$ARGO_DOMAIN" ] && [ -s "$WORK_DIR/tunnel.yml" ] && ARGO_DOMAIN=$(awk '/^[[:space:]]*-[[:space:]]*hostname:/{print $3; exit}' "$WORK_DIR/tunnel.yml" 2>/dev/null)
+    [ -z "$ARGO_DOMAIN" ] && ARGO_DOMAIN=$(awk -F= '/^argoDomain=/{print $2; exit}' "$CUSTOM_FILE" 2>/dev/null)
+    # list 反查出的 trycloudflare 临时域名是旧隧道残留，直接丢弃
     [ -z "$ARGO_DOMAIN" ] && ARGO_DOMAIN=$(grep -m1 '^vless.*host=.*' $WORK_DIR/list 2>/dev/null | sed "s@.*host=\(.*\)&.*@\1@g")
+    [[ "$ARGO_DOMAIN" =~ trycloudflare\.com$ ]] && ARGO_DOMAIN=''
     # 固定隧道且域名有效（非 trycloudflare、含点、无空格）才采信
     if [ -n "$ARGO_DOMAIN" ] && [[ "$ARGO_DOMAIN" != *trycloudflare.com* ]] && [[ "$ARGO_DOMAIN" == *.* ]] && [[ "$ARGO_DOMAIN" != *[[:space:]]* ]]; then
       FIXED_ARGO_DOMAIN="$ARGO_DOMAIN"
     fi
+    # 兜底全部失败时清空 ARGO_DOMAIN，避免过期域名参与节点渲染
+    [ -z "$FIXED_ARGO_DOMAIN" ] && ARGO_DOMAIN=''
   fi
   fetch_nodes_value
   if [ "$SUB_MODE" = 'dynamic_template' ]; then
@@ -6042,9 +6082,15 @@ change_argo() {
     ARGO_TYPE="Try $(text 113)"
   fi
 
-  # 获取当前隧道域名用于显示（Json/Token 走 /config，Try 已在上方获取）
+  # 获取当前隧道域名用于显示：Try 已在上方获取；固定隧道本地优先（tunnel.yml → custom argoDomain），最后才探测 /config
   [ -z "$NGINX_PORT" ] && NGINX_PORT=$(nginx_listen_port)
-  [ -z "$ARGO_DOMAIN" ] && { [[ "$ARGO_TYPE" =~ ^Try ]] && fetch_tunnel_domain quick || fetch_tunnel_domain config; }
+  if [[ "$ARGO_TYPE" =~ ^Try ]]; then
+    [ -z "$ARGO_DOMAIN" ] && fetch_tunnel_domain quick
+  else
+    [ -z "$ARGO_DOMAIN" ] && [ -s "$WORK_DIR/tunnel.yml" ] && ARGO_DOMAIN=$(awk '/^[[:space:]]*-[[:space:]]*hostname:/{print $3; exit}' "$WORK_DIR/tunnel.yml" 2>/dev/null)
+    [ -z "$ARGO_DOMAIN" ] && ARGO_DOMAIN=$(awk -F= '/^argoDomain=/{print $2; exit}' "$CUSTOM_FILE" 2>/dev/null)
+    [ -z "$ARGO_DOMAIN" ] && fetch_tunnel_domain config
+  fi
   hint "\n $(text 40) \n"
   unset ARGO_DOMAIN
   hint " $(text 41) \n" && reading " $(text 24) " CHANGE_TO
@@ -6097,12 +6143,20 @@ change_argo() {
   [ -s $WORK_DIR/nginx.conf ] && json_nginx
   nginx_sync
   [ -s "$WORK_DIR/tunnel.json" ] && json_argo
+  # 同步 watch（必须先于 enable argo，否则 unit 里旧 ExecStartPost 启动时又拉起一个 watch）
+  argo_watch_sync
   cmd_systemctl enable argo
   # enable 只是把服务拉起来，cloudflared 还要连 CF 边缘；不等它稳定就进 export_list，
   # 会撞进 activating (auto-restart) 窗口，把刚起来的服务判成「已安装未运行」并弹询问。
   wait_service_active argo 15
-  # 临时隧道域名随进程变化，重启后必须重新取一次，否则订阅里还是旧域名
-  grep -qs "^${DAEMON_RUN_PATTERN}.*--url" ${ARGO_DAEMON_FILE} && fetch_tunnel_domain quick
+  # Token/Json 隧道把用户输入的域名持久化到 custom，供 export_list 在 metrics /config 未就绪时兜底
+  if grep -qs "^${DAEMON_RUN_PATTERN}.*--url" ${ARGO_DAEMON_FILE}; then
+    # 临时隧道域名随进程变化，重启后必须重新取一次
+    fetch_tunnel_domain quick
+    write_custom 'argoDomain' ''
+  elif [ -n "$ARGO_DOMAIN" ] && [[ "$ARGO_DOMAIN" != *trycloudflare.com* ]]; then
+    write_custom 'argoDomain' "${ARGO_DOMAIN}"
+  fi
   export_list
 }
 
@@ -7590,230 +7644,6 @@ menu() {
 # 注：运行统计为后台执行不阻塞卸载，必须与守卫分开成行
 [ "$IS_UNINSTALL" != 'is_uninstall' ] && check_cdn
 statistics_of_run-times update argox.sh 2>/dev/null
-
-###### 旧版 WARP 出站迁移：proxySettings → dialerProxy（Xray ≥26.9 已移除），WireGuard 出站 → MASQUE（2026-12-31 移除）
-###### 改写后统一 xray -test 校验，通过则 API 热加载（rmo/ado，失败后台重启兜底），不通过则保留原配置
-if [ -x "$WORK_DIR/jq" ] && [ -s "$WORK_DIR/outbound.json" ] && [[ "$(date +%Y%m%d)" < "20270101" ]]; then
-
-  # 步骤 1：proxySettings → dialerProxy + domainStrategy（幂等：仅含 proxySettings 的旧配置触发）
-  if grep -v '^//' "$WORK_DIR/outbound.json" | $WORK_DIR/jq -e \
-    'any(.outbounds[]? | select(.tag == "warp-IPv4" or .tag == "warp-IPv6"); has("proxySettings"))' \
-    >/dev/null 2>&1; then
-    grep -v '^//' "$WORK_DIR/outbound.json" | $WORK_DIR/jq '
-      .outbounds |= map(
-        if (.tag == "warp-IPv4" or .tag == "warp-IPv6") then
-          del(.proxySettings)
-          | .settings = {}
-          | .streamSettings.sockopt.dialerProxy = "wireguard"
-          | .streamSettings.sockopt.domainStrategy = (if .tag == "warp-IPv4" then "UseIPv4" else "UseIPv6" end)
-        else . end
-      )
-    ' > "$TEMP_DIR/outbound_warp_mig.json" 2>/dev/null \
-      && mv "$TEMP_DIR/outbound_warp_mig.json" "$WORK_DIR/outbound.json" || true
-  fi
-
-  # 步骤 2：wireguard → masque（幂等：仅存在 wireguard 出站时触发；迁移后出站内无 wireguard 不会再次触发）
-  if grep -v '^//' "$WORK_DIR/outbound.json" | $WORK_DIR/jq -e \
-    '.outbounds[]? | select(.protocol == "wireguard" and .tag == "wireguard")' >/dev/null 2>&1; then
-    # 改写前备份：步骤 2 校验失败时回滚保留 wireguard 原配置
-    cp "$WORK_DIR/outbound.json" "$TEMP_DIR/outbound.json.mig_bak"
-
-    # 1) 注册 MASQUE 账户，失败回退内置共享值（顶层脚本不可用 local，用 unset 声明）
-    unset _mg_account _mg_json _mg_priv _mg_pub _mg_v4 _mg_v6
-    _mg_account=$(timeout 15 bash <(wget -qO- --timeout=5 --tries=1 "https://gitlab.com/fscarmen/warp/-/raw/main/api.sh") --masque-register 2>/dev/null)
-    _mg_priv="" _mg_pub="" _mg_v4="" _mg_v6=""
-    if grep -q '"id"' <<< "$_mg_account"; then
-      _mg_json=$(tr -d '\n' <<< "$_mg_account" | awk '{gsub(/[{,}]/, "&\n"); print}')
-      _mg_priv=$(awk -F'"' '/^[[:space:]]*"private_key"[[:space:]]*:/{print $4; exit}' <<< "$_mg_json")
-      _mg_pub=$(awk '
-        /^[[:space:]]*"public_key"[[:space:]]*:/ {
-          s = $0
-          sub(/^.*-----BEGIN PUBLIC KEY-----\\n/, "", s)
-          sub(/\\n-----END PUBLIC KEY-----.*$/, "", s)
-          gsub(/\\n/, "", s)
-          print s; exit
-        }' <<< "$_mg_json")
-      _mg_v4=$(awk -F'"' '/"interface"[[:space:]]*:/{i=1} i && /"addresses"[[:space:]]*:/{a=1} a && /"v4"[[:space:]]*:/{print $4; exit}' <<< "$_mg_json")
-      _mg_v6=$(awk -F'"' '/"interface"[[:space:]]*:/{i=1} i && /"addresses"[[:space:]]*:/{a=1} a && /"v6"[[:space:]]*:/{print $4; exit}' <<< "$_mg_json")
-    fi
-    if [ -z "$_mg_priv" ] || [ -z "$_mg_pub" ] || [ -z "$_mg_v4" ] || [ -z "$_mg_v6" ]; then
-      _mg_priv="MHcCAQEEIJ6MNFBN10mnKkiqrLXpcL+M+9kdGmxrMZmbWI7PmDbwoAoGCCqGSM49AwEHoUQDQgAEEB64jmm+JIs+cYCA2z7zCvEGeXAL8QZsfHX1rFGe51Q65ncG0c6V6XCiKazjjDTAEZ9Vtq7/yEVpC1IH+fOlTA=="
-      _mg_pub="MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIaU7MToJm9NKp8YfGxR6r+/h4mcG7SxI8tsW8OR1A5tv/zCzVbCRRh2t87/kxnP6lAy0lkr7qYwu+ox+k3dr6w=="
-      _mg_v4="172.16.0.2"
-      _mg_v6="2606:4700:110:8399:553a:959e:bdff:9a0a"
-    fi
-
-    # 2) jq 原子重写：删 wireguard 出站 → 在 warp-IPv4 前插入 masque 出站 → dialerProxy 改 warp-masque（domainStrategy 保留）
-    grep -v '^//' "$WORK_DIR/outbound.json" | MASQUE_PRIV="$_mg_priv" MASQUE_PUB="$_mg_pub" MASQUE_V4="$_mg_v4" MASQUE_V6="$_mg_v6" $WORK_DIR/jq '
-      .outbounds |= (
-        map(select((.protocol == "wireguard" and .tag == "wireguard") | not))
-        | (map(.tag) | index("warp-IPv4")) as $idx
-        | .[0:$idx] + [{
-            "protocol": "masque",
-            "settings": { "address": "162.159.198.2", "port": 443 },
-            "streamSettings": {
-              "method": "masque",
-              "masqueSettings": {
-                "warp": {
-                  "privateKey": $ENV.MASQUE_PRIV,
-                  "publicKey": $ENV.MASQUE_PUB,
-                  "address": [($ENV.MASQUE_V4 + "/32"), ($ENV.MASQUE_V6 + "/128")]
-                }
-              },
-              "security": "tls",
-              "tlsSettings": { "serverName": "consumer-masque.cloudflareclient.com", "alpn": ["h2"] }
-            },
-            "tag": "warp-masque"
-          }] + .[$idx:]
-      )
-      | .outbounds |= map(
-          if (.tag == "warp-IPv4" or .tag == "warp-IPv6") then
-            .streamSettings.sockopt.dialerProxy = "warp-masque"
-            # 早期迁移（v2.1.6）曾 del 掉 domainStrategy，存量可能缺失，此处补齐
-            | .streamSettings.sockopt.domainStrategy = (if .tag == "warp-IPv4" then "UseIPv4" else "UseIPv6" end)
-          else . end
-        )
-    ' > "$TEMP_DIR/outbound_masque_mig.json" 2>/dev/null \
-      && mv "$TEMP_DIR/outbound_masque_mig.json" "$WORK_DIR/outbound.json" || true
-  fi
-
-  # 3) 校验（任一步骤改写过后才校验；失败放弃迁移，保留改写前配置由 .mig_bak 回滚）
-  if ! cmp -s "$WORK_DIR/outbound.json" "$TEMP_DIR/outbound.json.mig_bak" 2>/dev/null; then
-    # 4) 校验新配置可用（失败不打热加载，避免把坏配置注入运行中的实例；回滚改写前备份）
-    _masque_cfg_ok=false
-    if [ -x "$WORK_DIR/xray" ] && [ -s "$WORK_DIR/inbound.json" ]; then
-      if $WORK_DIR/xray run -test -c "$WORK_DIR/inbound.json" -c "$WORK_DIR/outbound.json" >"$TEMP_DIR/xray_masque_test.err" 2>&1; then
-        _masque_cfg_ok=true
-      fi
-    fi
-
-    # 5) 配置有效则热加载；API 方案优先，失败才后台重启（后台重启是为避免 SSH 断开时命令中断）
-    if [ "$_masque_cfg_ok" = 'true' ]; then
-      _masque_loaded=false
-      if [ -x "$WORK_DIR/xray" ]; then
-        _masque_api_port=$(grep -v '^//' "$WORK_DIR/inbound.json" | $WORK_DIR/jq -r '.api.listen // empty' 2>/dev/null | awk -F: '{print $2}')
-        if [ -n "$_masque_api_port" ] && $WORK_DIR/xray api lsi --server="127.0.0.1:${_masque_api_port}" --isOnlyTags=true &>/dev/null; then
-          # 全量替换出站：rmo 三个旧 tag + ado 三个新 tag（key/tag 变更必须 rmo + ado）
-          for _masque_tag in wireguard warp-IPv4 warp-IPv6; do
-            ( cd / ; $WORK_DIR/xray api rmo --server="127.0.0.1:${_masque_api_port}" "$_masque_tag" &>/dev/null ) || true
-            grep -v '^//' "$WORK_DIR/outbound.json" \
-              | $WORK_DIR/jq -c "{outbounds: [.outbounds[] | select(.tag == \"$_masque_tag\")]}" \
-              > "$TEMP_DIR/masque_${_masque_tag}.json" 2>/dev/null \
-              && $WORK_DIR/xray api ado --server="127.0.0.1:${_masque_api_port}" "$TEMP_DIR/masque_${_masque_tag}.json" &>/dev/null \
-              && _masque_loaded=true
-            rm -f "$TEMP_DIR/masque_${_masque_tag}.json"
-          done
-        fi
-      fi
-      # API 热加载未完成则后台重启兑底（不动到 SSH：nohup 后台、微秒内返回）
-      if [ "$_masque_loaded" != 'true' ]; then
-        if [ -d /run/openrc ] || command -v rc-service >/dev/null 2>&1; then
-          ( nohup rc-service xray restart >/dev/null 2>&1 & )
-        else
-          ( nohup systemctl restart xray >/dev/null 2>&1 & )
-        fi
-      fi
-    else
-      # 校验失败：若做过步骤 2，回滚为步骤 2 前的备份（保留 wireguard 原配置）
-      [ -s "$TEMP_DIR/outbound.json.mig_bak" ] && mv -f "$TEMP_DIR/outbound.json.mig_bak" "$WORK_DIR/outbound.json"
-    fi
-    unset _masque_cfg_ok _masque_loaded _masque_api_port _masque_tag
-  fi
-  rm -f "$TEMP_DIR/outbound.json.mig_bak"
-fi
-
-
-###### Hysteria2 Realm 出站收敛：Hysteria2 流量按默认路由出站，仅保留 Realm 本体，将于 2026年12月31日移除
-if [ "$IS_UNINSTALL" != 'is_uninstall' ] && [[ "$(date +%Y%m%d)" < "20270101" ]] && [ -x "$WORK_DIR/jq" ] && [ -s "$WORK_DIR/inbound.json" ] && [ -s "$WORK_DIR/outbound.json" ]; then
-  _hy2_route_tag=$(grep -v '^//' "$WORK_DIR/inbound.json" | $WORK_DIR/jq -r '.inbounds[] | select(.tag | endswith("hysteria2")) | .tag // empty' 2>/dev/null | head -1)
-  _hy2_route_exists=$(grep -v '^//' "$WORK_DIR/outbound.json" 2>/dev/null | $WORK_DIR/jq -r --arg tag "$_hy2_route_tag" \
-    '.routing.rules // [] | any((.inboundTag // []) == [$tag] and (.outboundTag == "warp-IPv4" or .outboundTag == "warp-IPv6"))' 2>/dev/null)
-  if [ -n "$_hy2_route_tag" ] && [ "$_hy2_route_exists" = 'true' ]; then
-    cp "$WORK_DIR/outbound.json" "$TEMP_DIR/outbound.json.route_bak"
-    if grep -v '^//' "$WORK_DIR/outbound.json" | $WORK_DIR/jq --arg tag "$_hy2_route_tag" \
-      'if .routing then .routing.rules |= map(select((.inboundTag // []) != [$tag] or (.outboundTag != "warp-IPv4" and .outboundTag != "warp-IPv6"))) else . end' \
-      > "$TEMP_DIR/outbound.json.route_tmp" 2>/dev/null && [ -s "$TEMP_DIR/outbound.json.route_tmp" ]; then
-      if [ -x "$WORK_DIR/xray" ] && $WORK_DIR/xray run -test -c "$WORK_DIR/inbound.json" -c "$TEMP_DIR/outbound.json.route_tmp" >/dev/null 2>&1; then
-        mv "$TEMP_DIR/outbound.json.route_tmp" "$WORK_DIR/outbound.json"
-        if pgrep -f "$WORK_DIR/xray run" >/dev/null 2>&1; then
-          _hy2_api_port=$(grep -v '^//' "$WORK_DIR/inbound.json" | $WORK_DIR/jq -r '.api.listen // empty' 2>/dev/null | awk -F: '{print $2}')
-          grep -v '^//' "$WORK_DIR/outbound.json" | $WORK_DIR/jq '{ routing: .routing }' > "$TEMP_DIR/outbound.json.route_api" 2>/dev/null
-          if ! { [ -s "$TEMP_DIR/outbound.json.route_api" ] && [ -n "$_hy2_api_port" ] && \
-            $WORK_DIR/xray api adrules --server="127.0.0.1:${_hy2_api_port}" "$TEMP_DIR/outbound.json.route_api" >/dev/null 2>&1; }; then
-            if [ -d /run/openrc ] || command -v rc-service >/dev/null 2>&1; then
-              ( nohup rc-service xray restart >/dev/null 2>&1 & )
-            else
-              ( nohup systemctl restart xray >/dev/null 2>&1 & )
-            fi
-          fi
-          rm -f "$TEMP_DIR/outbound.json.route_api"
-          unset _hy2_api_port
-        fi
-      else
-        mv -f "$TEMP_DIR/outbound.json.route_bak" "$WORK_DIR/outbound.json"
-      fi
-    else
-      mv -f "$TEMP_DIR/outbound.json.route_bak" "$WORK_DIR/outbound.json"
-    fi
-  fi
-  rm -f "$TEMP_DIR/outbound.json.route_tmp" "$TEMP_DIR/outbound.json.route_bak" "$TEMP_DIR/outbound.json.route_api"
-  unset _hy2_route_tag _hy2_route_exists _hy2_api_port
-fi
-
-
-###### VMess 加密迁移（2026-12-31 移除）：检测订阅里 vmess-ws 的 none / zero / auto 并改写为 aes-128-gcm
-###### clash/proxies 明文直改，throne 单层 base64，shadowrocket/v2rayn 藏在内层需解两层再回编；vless/trojan/ss 不动
-if [ -d "$WORK_DIR/subscribe" ] && [[ "$(date +%Y%m%d)" < "20270101" ]]; then
-
-  # 1) 明文订阅（clash / proxies）：ss 的 cipher 取值不同，不会误伤
-  for _vm_f in clash proxies; do
-    [ -s "$WORK_DIR/subscribe/$_vm_f" ] || continue
-    grep -Eq 'cipher: *(none|zero|auto)' "$WORK_DIR/subscribe/$_vm_f" 2>/dev/null \
-      && sed -i -e 's/cipher: none/cipher: aes-128-gcm/g' -e 's/cipher: zero/cipher: aes-128-gcm/g' -e 's/cipher: auto/cipher: aes-128-gcm/g' "$WORK_DIR/subscribe/$_vm_f"
-  done
-
-  # 2) 单层 base64 订阅（throne）：只改写 vmess:// 行的 encryption 参数
-  if [ -s "$WORK_DIR/subscribe/throne" ] && base64 -d "$WORK_DIR/subscribe/throne" > "$TEMP_DIR/sub_throne.txt" 2>/dev/null \
-    && grep -Eq '^vmess://.*encryption=(none|zero|auto)' "$TEMP_DIR/sub_throne.txt"; then
-    sed -i '/^vmess:\/\//{s/encryption=none/encryption=aes-128-gcm/;s/encryption=zero/encryption=aes-128-gcm/;s/encryption=auto/encryption=aes-128-gcm/}' "$TEMP_DIR/sub_throne.txt"
-    base64 -w0 < "$TEMP_DIR/sub_throne.txt" > "$WORK_DIR/subscribe/throne.new" 2>/dev/null \
-      && mv "$WORK_DIR/subscribe/throne.new" "$WORK_DIR/subscribe/throne"
-    rm -f "$TEMP_DIR/sub_throne.txt"
-  fi
-
-  # 3) 双层 base64 订阅（shadowrocket / v2rayn）：内层为 "cipher:uuid@host:port" 或含 scy 的 JSON，解开后改写
-  for _vm_f in shadowrocket v2rayn; do
-    [ -s "$WORK_DIR/subscribe/$_vm_f" ] || continue
-    base64 -d "$WORK_DIR/subscribe/$_vm_f" > "$TEMP_DIR/sub_$_vm_f.txt" 2>/dev/null || continue
-    _vm_hit=false
-    while IFS= read -r _vm_line || [ -n "$_vm_line" ]; do
-      case "$_vm_line" in
-        vmess://*)
-          _vm_rest="${_vm_line#vmess://}"
-          _vm_core="${_vm_rest%%[?#]*}"
-          _vm_more=''
-          [ "$_vm_rest" != "$_vm_core" ] && _vm_more="${_vm_rest#"$_vm_core"}"
-          _vm_body=$(printf '%s' "$_vm_core" | base64 -d 2>/dev/null)
-          _vm_new=$(printf '%s' "$_vm_body" | sed -e 's/^none:/aes-128-gcm:/' -e 's/^zero:/aes-128-gcm:/' -e 's/^auto:/aes-128-gcm:/' -e 's/"scy": *"none"/"scy": "aes-128-gcm"/' -e 's/"scy": *"zero"/"scy": "aes-128-gcm"/' -e 's/"scy": *"auto"/"scy": "aes-128-gcm"/')
-          if [ -n "$_vm_body" ] && [ "$_vm_new" != "$_vm_body" ]; then
-            _vm_core=$(printf '%s' "$_vm_new" | base64 -w0)
-            _vm_hit=true
-          fi
-          printf 'vmess://%s%s\n' "$_vm_core" "$_vm_more"
-          ;;
-        *)
-          printf '%s\n' "$_vm_line"
-          ;;
-      esac
-    done < "$TEMP_DIR/sub_$_vm_f.txt" > "$TEMP_DIR/sub_$_vm_f.new"
-    if [ "$_vm_hit" = 'true' ] && [ -s "$TEMP_DIR/sub_$_vm_f.new" ]; then
-      base64 -w0 < "$TEMP_DIR/sub_$_vm_f.new" > "$WORK_DIR/subscribe/$_vm_f.new" 2>/dev/null \
-        && mv "$WORK_DIR/subscribe/$_vm_f.new" "$WORK_DIR/subscribe/$_vm_f"
-    fi
-    rm -f "$TEMP_DIR/sub_$_vm_f.txt" "$TEMP_DIR/sub_$_vm_f.new"
-  done
-  unset _vm_f _vm_line _vm_rest _vm_core _vm_more _vm_body _vm_new _vm_hit
-fi
 
 # ── 传参处理1: 语言识别 + SKIP_MENU 检测（在 select_language 之前） ──
 # 识别 --LANGUAGE C|E，避免非交互安装仍弹语言选择；有任何 --XXX 长参数则跳过主菜单直接安装。
